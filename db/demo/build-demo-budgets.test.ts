@@ -2,6 +2,7 @@
  * @jest-environment node
  */
 import { DEFAULT_CATEGORIES } from "../default-categories";
+import { buildDemoBills } from "./build-demo-bills";
 import {
   buildDemoBudgets,
   DEMO_BUDGET_PLAN,
@@ -54,8 +55,13 @@ function spentThisMonth(
     .reduce((total, r) => total + r.amount, 0);
 }
 
+// The seed sizes the budgets from all of the demo's spending: the daily
+// transactions and the bill payments.
 function build(today: string, transactions?: DemoTransaction[]) {
-  const rows = transactions ?? buildDemoTransactions({ today, categories });
+  const rows = transactions ?? [
+    ...buildDemoTransactions({ today, categories }),
+    ...buildDemoBills({ today, categories }).payments,
+  ];
   return {
     rows,
     budgets: buildDemoBudgets({ today, categories, transactions: rows }),

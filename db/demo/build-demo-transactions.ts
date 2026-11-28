@@ -14,12 +14,12 @@ export type DemoTransaction = {
   note: string;
 };
 
-type Rng = () => number;
+export type Rng = () => number;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 // mulberry32: a tiny seeded PRNG, so the demo data is the same on every seed.
-function mulberry32(seed: number): Rng {
+export function mulberry32(seed: number): Rng {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -35,7 +35,7 @@ function between(rng: Rng, min: number, max: number) {
 }
 
 // Prices in the demo look like real ones: whole multiples of Rp500.
-function rupiah(rng: Rng, min: number, max: number) {
+export function rupiah(rng: Rng, min: number, max: number) {
   return Math.round(between(rng, min, max) / 500) * 500;
 }
 
@@ -54,11 +54,12 @@ function toIsoDate(ms: number) {
 }
 
 /** This month and the five before it: what the dashboard's trend chart shows. */
-const MONTHS = 6;
+export const MONTHS = 6;
 
 /**
  * Builds about six months of believable transactions for the demo account:
  * from the first day of five months ago up to `today` ("YYYY-MM-DD").
+ * Bills (rent, internet, …) are not here: `buildDemoBills` pays them.
  *
  * Each day uses its own seed, so a day's transactions stay the same when the
  * demo is re-seeded on a later day. Pure: no database access.
@@ -79,7 +80,6 @@ export function buildDemoTransactions({
 
   const food = category("Makan");
   const transport = category("Transport");
-  const bills = category("Tagihan");
   const fun = category("Hiburan");
   const shopping = category("Belanja");
   const health = category("Kesehatan");
@@ -109,12 +109,7 @@ export function buildDemoTransactions({
       rows.push({ categoryId: c.id, type: c.type, amount, date: iso, note });
     };
 
-    // Fixed monthly items.
-    if (dayOfMonth === 1) add(bills, 2_500_000, "Sewa kos");
-    if (dayOfMonth === 5) add(bills, 330_000, "Internet rumah");
-    if (dayOfMonth === 8)
-      add(bills, rupiah(rng, 280_000, 420_000), "Token listrik");
-    if (dayOfMonth === 10) add(bills, 100_000, "Paket data");
+    // Fixed monthly items (bills are in build-demo-bills.ts).
     if (dayOfMonth === 25) add(salary, 8_500_000, "Gaji bulanan");
 
     // A freelance job in about two of every three months.

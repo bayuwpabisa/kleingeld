@@ -1,4 +1,11 @@
-import { dateGroupLabel, formatDate, shortDate, todayInJakarta } from "./date";
+import {
+  addMonths,
+  dateGroupLabel,
+  dayInMonth,
+  formatDate,
+  shortDate,
+  todayInJakarta,
+} from "./date";
 
 describe("todayInJakarta", () => {
   it("follows Indonesian time, not UTC", () => {
@@ -55,5 +62,29 @@ describe("dateGroupLabel", () => {
     expect(dateGroupLabel("2025-12-31", "2026-01-01")).toBe(
       "Kemarin · Rab, 31 Des 2025",
     );
+  });
+});
+
+describe("addMonths", () => {
+  it("moves a month forward and back, across years", () => {
+    expect(addMonths("2026-11", 0)).toBe("2026-11");
+    expect(addMonths("2026-11", 1)).toBe("2026-12");
+    expect(addMonths("2026-12", 1)).toBe("2027-01");
+    expect(addMonths("2026-01", -1)).toBe("2025-12");
+    expect(addMonths("2026-11", -5)).toBe("2026-06");
+    expect(addMonths("2026-11", 14)).toBe("2028-01");
+  });
+});
+
+describe("dayInMonth", () => {
+  it("gives that day of the month", () => {
+    expect(dayInMonth("2026-11", 5)).toBe("2026-11-05");
+    expect(dayInMonth("2026-12", 31)).toBe("2026-12-31");
+  });
+
+  it("uses the last day when the month is shorter", () => {
+    expect(dayInMonth("2026-02", 31)).toBe("2026-02-28");
+    expect(dayInMonth("2028-02", 30)).toBe("2028-02-29");
+    expect(dayInMonth("2026-04", 31)).toBe("2026-04-30");
   });
 });

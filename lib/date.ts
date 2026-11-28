@@ -42,6 +42,28 @@ function shiftDays(date: string, days: number) {
     .slice(0, 10);
 }
 
+function pad(n: number) {
+  return String(n).padStart(2, "0");
+}
+
+/** "2026-11" moved by `count` months: ("2026-12", 1) → "2027-01". */
+export function addMonths(month: string, count: number): string {
+  const [year = 0, monthNumber = 1] = month.split("-").map(Number);
+  const date = new Date(Date.UTC(year, monthNumber - 1 + count, 1));
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}`;
+}
+
+/**
+ * That day of a month ("YYYY-MM-DD"), or the month's last day when it is
+ * shorter: ("2026-02", 31) → "2026-02-28".
+ */
+export function dayInMonth(month: string, day: number): string {
+  const [year = 0, monthNumber = 1] = month.split("-").map(Number);
+  // Day 0 of the next month is the last day of this one.
+  const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  return `${month}-${pad(Math.min(day, lastDay))}`;
+}
+
 /** Today's date in Indonesian time (WIB) as "YYYY-MM-DD". */
 export function todayInJakarta(now = new Date()): string {
   return jakartaDay.format(now);
