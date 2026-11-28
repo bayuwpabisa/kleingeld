@@ -49,6 +49,7 @@ function transaction(overrides: Partial<TransactionDto>): TransactionDto {
     date: daysAgo(0),
     note: "Makan siang",
     category: { id: MAKAN, name: "Makan", icon: "utensils" },
+    bill: null,
     createdAt: "2026-11-15T05:00:00.000Z",
     updatedAt: "2026-11-15T05:00:00.000Z",
     ...overrides,

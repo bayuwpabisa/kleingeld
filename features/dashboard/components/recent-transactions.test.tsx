@@ -43,6 +43,7 @@ function transaction(day: number): TransactionDto {
     date,
     note: `Catatan ${day}`,
     category: { id: MAKAN, name: "Makan", icon: "utensils" },
+    bill: null,
     createdAt: `${date}T05:00:00.000Z`,
     updatedAt: `${date}T05:00:00.000Z`,
   };

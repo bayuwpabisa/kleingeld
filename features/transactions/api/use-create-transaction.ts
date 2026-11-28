@@ -41,6 +41,9 @@ export function useCreateTransaction({
         date: input.date,
         note: input.note ?? null,
         category: cachedCategory(queryClient, input.categoryId),
+        // The transaction form never pays a bill (that is POST
+        // /api/bills/[id]/payments).
+        bill: null,
         createdAt: now,
         updatedAt: now,
       };

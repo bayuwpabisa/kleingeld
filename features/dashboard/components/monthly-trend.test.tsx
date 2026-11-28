@@ -200,6 +200,7 @@ describe("MonthlyTrend with the server's data", () => {
         date: TODAY,
         note: null,
         category: { id: MAKAN, name: "Makan", icon: "utensils" },
+        bill: null,
         createdAt: "2026-11-23T05:00:00.000Z",
         updatedAt: "2026-11-23T05:00:00.000Z",
       }),

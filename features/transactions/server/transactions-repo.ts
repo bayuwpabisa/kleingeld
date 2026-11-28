@@ -47,6 +47,8 @@ const dtoColumns = {
   amount: transactions.amount,
   date: transactions.date,
   note: transactions.note,
+  billId: transactions.billId,
+  billPeriod: transactions.billPeriod,
   createdAt: transactions.createdAt,
   updatedAt: transactions.updatedAt,
   category: {
@@ -56,15 +58,20 @@ const dtoColumns = {
   },
 };
 
-// What Drizzle returns for dtoColumns: the DTO, but with Date timestamps.
-type DtoRow = Omit<TransactionDto, "createdAt" | "updatedAt"> & {
+// What Drizzle returns for dtoColumns: the DTO, but with Date timestamps and
+// the bill link as two columns.
+type DtoRow = Omit<TransactionDto, "bill" | "createdAt" | "updatedAt"> & {
+  billId: string | null;
+  billPeriod: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
 
-function toDto(row: DtoRow): TransactionDto {
+function toDto({ billId, billPeriod, ...row }: DtoRow): TransactionDto {
   return {
     ...row,
+    // A check constraint keeps the two columns both set or both null.
+    bill: billId && billPeriod ? { id: billId, period: billPeriod } : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -271,7 +278,8 @@ export function totalsByCategory(
     .orderBy(desc(total), asc(categories.name));
 }
 
-export function getTransaction(db: AppDb, userId: string, id: string) {
+/** Also inside a transaction, e.g. to read back a bill payment. */
+export function getTransaction(db: DbExecutor, userId: string, id: string) {
   return findOwned(db, userId, id);
 }
 

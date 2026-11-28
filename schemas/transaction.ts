@@ -212,6 +212,11 @@ export type TransactionDto = {
   date: string;
   note: string | null;
   category: { id: string; name: string; icon: string };
+  /**
+   * The bill month ("YYYY-MM") this transaction pays; null for any other
+   * transaction. Set only by POST /api/bills/[id]/payments.
+   */
+  bill: { id: string; period: string } | null;
   createdAt: string;
   updatedAt: string;
 };

@@ -97,6 +97,7 @@ describe("createTransaction", () => {
         name: "Makan",
         icon: "utensils",
       },
+      bill: null,
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
     });

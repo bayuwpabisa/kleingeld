@@ -31,6 +31,7 @@ const dto: TransactionDto = {
   date: "2026-11-11",
   note: null,
   category: { id: CATEGORY_ID, name: "Makan", icon: "utensils" },
+  bill: null,
   createdAt: "2026-11-11T05:00:00.000Z",
   updatedAt: "2026-11-11T05:00:00.000Z",
 };

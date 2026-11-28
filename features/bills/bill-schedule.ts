@@ -44,7 +44,7 @@ export function firstPeriodFor(dueDay: number, today: string): string {
 }
 
 /** The last month of an installment; null for a monthly bill. */
-function lastPeriodOf(bill: BillPlan): string | null {
+export function lastPeriodOf(bill: BillPlan): string | null {
   if (bill.totalInstallments === null) return null;
   return addMonths(
     bill.firstPeriod,

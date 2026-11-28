@@ -32,6 +32,7 @@ function t(
     amount: 1,
     note: null,
     category: MAKAN,
+    bill: null,
     createdAt,
     updatedAt: createdAt,
     ...extra,
