@@ -4,7 +4,12 @@
 import { eq, isNotNull } from "drizzle-orm";
 
 import { bills, budgets, categories, transactions } from "../schema";
-import { createTestDb, resetTestDb, type TestDb } from "../testing/test-db";
+import {
+  createTestDb,
+  resetTestDb,
+  TEST_DB_TIMEOUT,
+  type TestDb,
+} from "../testing/test-db";
 import { buildDemoBills } from "./build-demo-bills";
 import { buildDemoBudgets } from "./build-demo-budgets";
 import { buildDemoTransactions } from "./build-demo-transactions";
@@ -15,7 +20,7 @@ let db: TestDb;
 
 beforeAll(async () => {
   db = await createTestDb();
-});
+}, TEST_DB_TIMEOUT);
 
 afterAll(async () => {
   await db.close();

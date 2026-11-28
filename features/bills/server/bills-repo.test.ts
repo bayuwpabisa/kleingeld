@@ -8,6 +8,7 @@ import {
   createTestDb,
   createTestUser,
   resetTestDb,
+  TEST_DB_TIMEOUT,
   type TestDb,
 } from "@/db/testing/test-db";
 import {
@@ -32,7 +33,7 @@ let db: TestDb;
 
 beforeAll(async () => {
   db = await createTestDb();
-});
+}, TEST_DB_TIMEOUT);
 
 afterAll(async () => {
   await db.close();

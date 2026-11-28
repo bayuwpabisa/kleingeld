@@ -8,6 +8,7 @@ import {
   createTestDb,
   createTestUser,
   resetTestDb,
+  TEST_DB_TIMEOUT,
   type TestDb,
 } from "@/db/testing/test-db";
 import type { BudgetStatus } from "@/schemas/budget";
@@ -20,7 +21,7 @@ let db: TestDb;
 
 beforeAll(async () => {
   db = await createTestDb();
-});
+}, TEST_DB_TIMEOUT);
 
 afterAll(async () => {
   await db.close();
@@ -66,16 +67,20 @@ describe("prefetchBudgets", () => {
     ]);
   });
 
-  it("hands over nothing and logs the error when the database fails", async () => {
-    const broken = await createTestDb();
-    await broken.close();
-    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+  it(
+    "hands over nothing and logs the error when the database fails",
+    async () => {
+      const broken = await createTestDb();
+      await broken.close();
+      const log = jest.spyOn(console, "error").mockImplementation(() => {});
 
-    const state = await prefetchBudgets(broken, "alice", "2026-11-26");
+      const state = await prefetchBudgets(broken, "alice", "2026-11-26");
 
-    expect(state.queries).toStrictEqual([]);
-    expect(log).toHaveBeenCalledTimes(1);
-    expect(log.mock.calls[0]?.[0]).toBe("Budget prefetch failed");
-    log.mockRestore();
-  });
+      expect(state.queries).toStrictEqual([]);
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(log.mock.calls[0]?.[0]).toBe("Budget prefetch failed");
+      log.mockRestore();
+    },
+    TEST_DB_TIMEOUT,
+  );
 });

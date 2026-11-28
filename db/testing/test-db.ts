@@ -13,6 +13,15 @@ import type { AppDb } from "../types";
 
 export type TestDb = AppDb & { close: () => Promise<void> };
 
+/**
+ * Pass as the timeout of the hook or test that calls `createTestDb`. Starting
+ * PGlite compiles its WebAssembly for every test file: about 3 s alone, 7–12 s
+ * while the whole suite runs (measured 2026-11-28), above Jest's 5 s default.
+ * The start blocks the event loop, so the 5 s timer usually fires too late to
+ * matter, but now and then it wins and fails the file.
+ */
+export const TEST_DB_TIMEOUT = 60_000;
+
 export async function createTestDb(): Promise<TestDb> {
   const client = new PGlite();
   const db = drizzle({ client, schema, casing: "snake_case" });
