@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 import { bills, transactions } from "@/db/schema";
 import {
@@ -12,6 +12,7 @@ import {
   type TestDb,
 } from "@/db/testing/test-db";
 import {
+  createTransaction,
   deleteTransaction,
   listTransactions,
   updateTransaction,
@@ -23,6 +24,7 @@ import {
   deleteBill,
   listBillStatus,
   payBill,
+  restoreBill,
   updateBill,
 } from "./bills-repo";
 
@@ -471,7 +473,18 @@ describe("deleteBill", () => {
     const created = await bill(alice, internet(alice));
     const october = await pay(alice, created.id, "2026-10");
 
-    expect(await deleteBill(db, alice.id, created.id)).toBe(true);
+    expect(await deleteBill(db, alice.id, created.id)).toStrictEqual({
+      id: created.id,
+      kind: "monthly",
+      name: "Internet rumah",
+      categoryId: alice.byName("Tagihan").id,
+      amount: 330_000,
+      dueDay: 5,
+      firstPeriod: "2026-10",
+      totalInstallments: null,
+      paidBefore: 0,
+      payments: [{ transactionId: october.id, period: "2026-10" }],
+    });
 
     expect(await billRow(created.id)).toBeUndefined();
     const [row] = await db
@@ -490,7 +503,7 @@ describe("deleteBill", () => {
     const bobs = await bill(bob, internet(bob));
     const payment = await pay(bob, bobs.id, "2026-10");
 
-    expect(await deleteBill(db, alice.id, bobs.id)).toBe(false);
+    expect(await deleteBill(db, alice.id, bobs.id)).toBeNull();
 
     expect(await billRow(bobs.id)).toBeDefined();
     const [row] = await db
@@ -498,6 +511,198 @@ describe("deleteBill", () => {
       .from(transactions)
       .where(eq(transactions.id, payment.id));
     expect(row).toMatchObject({ billId: bobs.id, billPeriod: "2026-10" });
+  });
+
+  it("gives an installment's snapshot with its installments", async () => {
+    const created = await bill(alice, laptop(alice));
+    const snapshot = await deleteBill(db, alice.id, created.id);
+    expect(snapshot).toMatchObject({
+      kind: "installment",
+      totalInstallments: 12,
+      paidBefore: 3,
+      payments: [],
+    });
+  });
+});
+
+describe("restoreBill", () => {
+  /** Deletes the bill and gives what Urungkan sends back. */
+  async function deleted(user: typeof alice, id: string) {
+    const snapshot = await deleteBill(db, user.id, id);
+    if (!snapshot) throw new Error("delete failed");
+    return snapshot;
+  }
+
+  it("brings a deleted bill back as it was, with its payments", async () => {
+    const created = await bill(alice, internet(alice));
+    const october = await pay(alice, created.id, "2026-10");
+    // November is late, December not yet due.
+    const before = await statusOf(alice, created.id, "2026-12-01");
+    const snapshot = await deleted(alice, created.id);
+
+    const result = await restoreBill(db, alice.id, snapshot, "2026-12-01");
+
+    expect(result).toStrictEqual({ ok: true, data: before });
+    expect(before).toMatchObject({ overdueCount: 1, paidCount: 1 });
+    const [row] = await db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.id, october.id));
+    expect(row).toMatchObject({ billId: created.id, billPeriod: "2026-10" });
+  });
+
+  it("brings back a paid-off installment", async () => {
+    // 3 paid before, October is the last one.
+    const created = await bill(alice, laptop(alice, 4));
+    await pay(alice, created.id, "2026-10", 600_000);
+    const snapshot = await deleted(alice, created.id);
+
+    const result = await restoreBill(db, alice.id, snapshot, "2026-11-28");
+    expect(result.ok && result.data).toMatchObject({
+      paidCount: 4,
+      next: null,
+    });
+  });
+
+  it("leaves out a payment deleted in the meantime", async () => {
+    const created = await bill(alice, internet(alice));
+    const october = await pay(alice, created.id, "2026-10");
+    await pay(alice, created.id, "2026-11");
+    const snapshot = await deleted(alice, created.id);
+    await deleteTransaction(db, alice.id, october.id);
+
+    const result = await restoreBill(db, alice.id, snapshot, "2026-11-28");
+    expect(result.ok && result.data).toMatchObject({
+      paidCount: 1,
+      next: { period: "2026-10" },
+    });
+  });
+
+  it("links only the user's own transactions that pay no other bill", async () => {
+    const created = await bill(alice, internet(alice));
+    const october = await pay(alice, created.id, "2026-10");
+    const snapshot = await deleted(alice, created.id);
+    const other = await bill(alice, { ...internet(alice), name: "Listrik" });
+    const othersPayment = await pay(alice, other.id, "2026-10");
+    const bobs = await bill(bob, internet(bob));
+    const bobsPayment = await pay(bob, bobs.id, "2026-10");
+    await deleteBill(db, bob.id, bobs.id);
+
+    const result = await restoreBill(
+      db,
+      alice.id,
+      {
+        ...snapshot,
+        payments: [
+          { transactionId: october.id, period: "2026-10" },
+          { transactionId: othersPayment.id, period: "2026-11" },
+          { transactionId: bobsPayment.id, period: "2026-12" },
+        ],
+      },
+      "2026-12-20",
+    );
+
+    expect(result.ok && result.data.paidCount).toBe(1);
+    const rows = await db
+      .select({
+        id: transactions.id,
+        billId: transactions.billId,
+        billPeriod: transactions.billPeriod,
+      })
+      .from(transactions);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { id: october.id, billId: created.id, billPeriod: "2026-10" },
+        { id: othersPayment.id, billId: other.id, billPeriod: "2026-10" },
+        { id: bobsPayment.id, billId: null, billPeriod: null },
+      ]),
+    );
+  });
+
+  it("links no month outside the installment", async () => {
+    // 3 paid before + 2 months: October and November.
+    const created = await bill(alice, laptop(alice, 5));
+    const october = await pay(alice, created.id, "2026-10", 600_000);
+    const snapshot = await deleted(alice, created.id);
+    async function spare(date: string) {
+      const result = await createTransaction(db, alice.id, {
+        type: "expense",
+        categoryId: alice.byName("Belanja").id,
+        amount: 600_000,
+        date,
+        note: null,
+      });
+      if (!result.ok) throw new Error("create failed");
+      return result.data.id;
+    }
+    const before = await spare("2026-09-12");
+    const after = await spare("2026-12-12");
+
+    const result = await restoreBill(
+      db,
+      alice.id,
+      {
+        ...snapshot,
+        payments: [
+          { transactionId: before, period: "2026-09" },
+          { transactionId: october.id, period: "2026-10" },
+          { transactionId: after, period: "2026-12" },
+        ],
+      },
+      "2026-12-20",
+    );
+
+    expect(result.ok && result.data.paidCount).toBe(4);
+    const rows = await db
+      .select({ billId: transactions.billId })
+      .from(transactions)
+      .where(inArray(transactions.id, [before, after]));
+    expect(rows).toEqual([{ billId: null }, { billId: null }]);
+  });
+
+  it("refuses to restore the same bill twice", async () => {
+    const created = await bill(alice, internet(alice));
+    const snapshot = await deleted(alice, created.id);
+    await restoreBill(db, alice.id, snapshot, "2026-11-28");
+
+    const again = await restoreBill(db, alice.id, snapshot, "2026-11-28");
+
+    expect(again).toStrictEqual({ ok: false, reason: "already_exists" });
+    expect(await db.select().from(bills)).toHaveLength(1);
+  });
+
+  it("does not take the id of another user's bill", async () => {
+    const created = await bill(alice, internet(alice));
+    const snapshot = await deleted(alice, created.id);
+    const bobs = await bill(bob, internet(bob));
+
+    const result = await restoreBill(
+      db,
+      alice.id,
+      { ...snapshot, id: bobs.id },
+      "2026-11-28",
+    );
+
+    expect(result).toStrictEqual({ ok: false, reason: "already_exists" });
+    expect((await billRow(bobs.id))?.userId).toBe("bob");
+  });
+
+  it.each([
+    ["another user's", () => bob.byName("Tagihan").id, "category_not_found"],
+    ["an income", () => alice.byName("Gaji").id, "category_not_expense"],
+  ])("refuses %s category", async (_name, categoryId, reason) => {
+    const created = await bill(alice, internet(alice));
+    const snapshot = await deleted(alice, created.id);
+
+    const result = await restoreBill(
+      db,
+      alice.id,
+      { ...snapshot, categoryId: categoryId() },
+      "2026-11-28",
+    );
+
+    expect(result).toStrictEqual({ ok: false, reason });
+    expect(await db.select().from(bills)).toHaveLength(0);
   });
 });
 
@@ -519,7 +724,7 @@ describe("payBill", () => {
         date: "2026-10-07",
         note: "Internet rumah",
         category: { id: alice.byName("Tagihan").id, ...TAGIHAN },
-        bill: { id: created.id, period: "2026-10" },
+        bill: { id: created.id, period: "2026-10", name: "Internet rumah" },
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       },
@@ -615,8 +820,29 @@ describe("a payment as a transaction", () => {
       pageSize: 20,
     });
     expect(page.data.map((t) => t.bill)).toEqual([
-      { id: created.id, period: "2026-10" },
+      { id: created.id, period: "2026-10", name: "Internet rumah" },
     ]);
+  });
+
+  it("shows the bill's current name", async () => {
+    const created = await bill(alice, internet(alice));
+    const october = await pay(alice, created.id, "2026-10");
+    await updateBill(
+      db,
+      alice.id,
+      created.id,
+      { name: "Internet kantor" },
+      "2026-11-28",
+    );
+    const page = await listTransactions(db, alice.id, {
+      sort: "date",
+      order: "desc",
+      page: 1,
+      pageSize: 20,
+    });
+    expect(page.data.find((t) => t.id === october.id)?.bill?.name).toBe(
+      "Internet kantor",
+    );
   });
 
   it("keeps its bill when the transaction changes", async () => {
@@ -629,6 +855,7 @@ describe("a payment as a transaction", () => {
     expect(result.ok && result.data.bill).toEqual({
       id: created.id,
       period: "2026-10",
+      name: "Internet rumah",
     });
   });
 

@@ -1,6 +1,11 @@
 import { conflict, invalidFields, notFound } from "@/lib/api/http";
 
-import type { CategoryProblem, PayProblem, UpdateProblem } from "./bills-repo";
+import type {
+  CategoryProblem,
+  PayProblem,
+  RestoreProblem,
+  UpdateProblem,
+} from "./bills-repo";
 
 /** Why a bill could not be added, on the field of the form it concerns. */
 export function categoryProblem(reason: CategoryProblem) {
@@ -33,6 +38,17 @@ export function updateProblem(reason: UpdateProblem) {
         "totalInstallments",
         "Lebih sedikit dari angsuran yang sudah dibayar",
       );
+  }
+}
+
+/** Why a deleted bill could not be brought back. */
+export function restoreProblem(reason: RestoreProblem) {
+  switch (reason) {
+    case "category_not_found":
+    case "category_not_expense":
+      return categoryProblem(reason);
+    case "already_exists":
+      return conflict("id", "Tagihan ini sudah dikembalikan");
   }
 }
 

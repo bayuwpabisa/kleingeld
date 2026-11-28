@@ -2,6 +2,7 @@ import {
   billInputSchema,
   billListQuerySchema,
   billPaymentSchema,
+  billRestoreSchema,
   billUpdateSchema,
   MAX_BILL_NAME_LENGTH,
   MAX_INSTALLMENTS,
@@ -231,5 +232,125 @@ describe("billListQuerySchema", () => {
     expect(
       fieldErrors(billListQuerySchema.safeParse({ date: "2026-11" })),
     ).toEqual([["date", "Tanggal tidak valid"]]);
+  });
+});
+
+describe("billRestoreSchema", () => {
+  const BILL_ID = "0b6e5f00-0000-4000-8000-000000000001";
+  const payments = [
+    {
+      transactionId: "7d2c9a10-0000-4000-8000-000000000002",
+      period: "2026-10",
+    },
+    {
+      transactionId: "7d2c9a10-0000-4000-8000-000000000003",
+      period: "2026-11",
+    },
+  ];
+  const monthlySnapshot = {
+    id: BILL_ID,
+    ...monthly,
+    firstPeriod: "2026-10",
+    totalInstallments: null,
+    paidBefore: 0,
+    payments,
+  };
+  const installmentSnapshot = {
+    id: BILL_ID,
+    ...installment,
+    firstPeriod: "2026-10",
+    payments,
+  };
+
+  it("accepts what DELETE /api/bills/[id] answers", () => {
+    expect(billRestoreSchema.parse(monthlySnapshot)).toStrictEqual(
+      monthlySnapshot,
+    );
+    expect(billRestoreSchema.parse(installmentSnapshot)).toStrictEqual(
+      installmentSnapshot,
+    );
+  });
+
+  it("accepts a paid-off installment", () => {
+    const paidOff = {
+      ...installmentSnapshot,
+      totalInstallments: 5,
+      paidBefore: 3,
+    };
+    expect(billRestoreSchema.parse(paidOff)).toStrictEqual(paidOff);
+  });
+
+  it("refuses installment fields on a monthly bill", () => {
+    expect(
+      fieldErrors(
+        billRestoreSchema.safeParse({
+          ...monthlySnapshot,
+          totalInstallments: 12,
+          paidBefore: 3,
+        }),
+      ),
+    ).toEqual([
+      ["totalInstallments", "Hanya untuk cicilan"],
+      ["paidBefore", "Hanya untuk cicilan"],
+    ]);
+  });
+
+  it("checks the installments like a new installment", () => {
+    expect(
+      fieldErrors(
+        billRestoreSchema.safeParse({ ...installmentSnapshot, paidBefore: 12 }),
+      ),
+    ).toEqual([["paidBefore", "Harus kurang dari jumlah angsuran (12)"]]);
+  });
+
+  it("refuses a bad id, first month or payment", () => {
+    expect(
+      fieldErrors(
+        billRestoreSchema.safeParse({
+          ...monthlySnapshot,
+          id: "123",
+          firstPeriod: "2026-13",
+          payments: [{ transactionId: "x", period: "2026-10" }],
+        }),
+      ),
+    ).toEqual([
+      ["id", "Tagihan tidak valid"],
+      ["firstPeriod", "Bulan pertama tidak valid"],
+      ["payments.0.transactionId", "Pembayaran tidak valid"],
+    ]);
+  });
+
+  it("refuses two payments for one month or one transaction", () => {
+    const first = {
+      transactionId: "7d2c9a10-0000-4000-8000-000000000002",
+      period: "2026-10",
+    };
+    expect(
+      fieldErrors(
+        billRestoreSchema.safeParse({
+          ...monthlySnapshot,
+          payments: [
+            first,
+            { ...first, transactionId: "7d2c9a10-0000-4000-8000-000000000009" },
+          ],
+        }),
+      ),
+    ).toEqual([["payments", "Pembayaran ganda"]]);
+    expect(
+      fieldErrors(
+        billRestoreSchema.safeParse({
+          ...monthlySnapshot,
+          payments: [first, { ...first, period: "2026-12" }],
+        }),
+      ),
+    ).toEqual([["payments", "Pembayaran ganda"]]);
+  });
+
+  it("refuses unknown fields", () => {
+    expect(
+      fieldErrors(
+        billRestoreSchema.safeParse({ ...monthlySnapshot, userId: "bob" }),
+      ),
+    ).toEqual([["", "Field tidak dikenal: userId"]]);
   });
 });

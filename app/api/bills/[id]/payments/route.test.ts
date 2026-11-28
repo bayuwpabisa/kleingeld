@@ -30,7 +30,7 @@ const dto: TransactionDto = {
     name: "Tagihan",
     icon: "receipt",
   },
-  bill: { id: ID, period: "2026-11" },
+  bill: { id: ID, period: "2026-11", name: "Internet rumah" },
   createdAt: "2026-11-06T05:00:00.000Z",
   updatedAt: "2026-11-06T05:00:00.000Z",
 };

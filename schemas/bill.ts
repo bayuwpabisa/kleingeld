@@ -126,16 +126,20 @@ const installmentInput = z
   )
   .superRefine(paidBeforeBelowTotal, whenFieldsAreValid);
 
+// A body without a known `kind` is a union problem; one that is not an
+// object at all is not.
+const kindOptions = {
+  error: (issue: z.core.$ZodRawIssue) =>
+    issue.code === "invalid_union"
+      ? "Pilih jenis tagihan"
+      : "Data harus berupa objek JSON",
+};
+
 /** POST /api/bills */
 export const billInputSchema = z.discriminatedUnion(
   "kind",
   [monthlyInput, installmentInput],
-  {
-    error: (issue) =>
-      issue.code === "invalid_union"
-        ? "Pilih jenis tagihan"
-        : "Data harus berupa objek JSON",
-  },
+  kindOptions,
 );
 
 /**
@@ -168,6 +172,70 @@ export const billPaymentSchema = z.strictObject(
   bodyOptions,
 );
 
+/** A hundred years of monthly payments: more than any bill can have. */
+export const MAX_RESTORED_PAYMENTS = 1200;
+
+const ONLY_INSTALLMENTS = "Hanya untuk cicilan";
+const PAYMENT_ERROR = "Pembayaran tidak valid";
+
+const restoredPayments = z
+  .array(
+    z.strictObject(
+      {
+        transactionId: z.uuid({ error: PAYMENT_ERROR }),
+        period: monthField(PAYMENT_ERROR),
+      },
+      bodyOptions,
+    ),
+    { error: PAYMENT_ERROR },
+  )
+  .max(MAX_RESTORED_PAYMENTS, { error: PAYMENT_ERROR })
+  .refine(
+    (payments) =>
+      new Set(payments.map((p) => p.period)).size === payments.length &&
+      new Set(payments.map((p) => p.transactionId)).size === payments.length,
+    { error: "Pembayaran ganda", ...whenFieldsAreValid },
+  );
+
+const restoreCommon = {
+  id: z.uuid({ error: "Tagihan tidak valid" }),
+  ...common,
+  firstPeriod: monthField("Bulan pertama tidak valid"),
+  payments: restoredPayments,
+};
+
+/**
+ * POST /api/bills/restore: a deleted bill as DELETE /api/bills/[id] answered
+ * it, for Urungkan. Unlike a new bill it keeps its id, first month and
+ * installments paid before, and names the transactions to link again.
+ */
+export const billRestoreSchema = z.discriminatedUnion(
+  "kind",
+  [
+    z.strictObject(
+      {
+        kind: z.literal("monthly"),
+        ...restoreCommon,
+        totalInstallments: z.null({ error: ONLY_INSTALLMENTS }),
+        paidBefore: z.literal(0, { error: ONLY_INSTALLMENTS }),
+      },
+      bodyOptions,
+    ),
+    z
+      .strictObject(
+        {
+          kind: z.literal("installment"),
+          ...restoreCommon,
+          totalInstallments: installmentsField,
+          paidBefore: paidBeforeNumber,
+        },
+        bodyOptions,
+      )
+      .superRefine(paidBeforeBelowTotal, whenFieldsAreValid),
+  ],
+  kindOptions,
+);
+
 /** GET /api/bills?date=YYYY-MM-DD: today, which decides what is late. */
 export const billListQuerySchema = z.object({
   date: z.iso.date({ error: "Tanggal tidak valid" }),
@@ -177,6 +245,8 @@ export type BillInput = z.output<typeof billInputSchema>;
 export type BillUpdate = z.output<typeof billUpdateSchema>;
 export type BillPaymentInput = z.output<typeof billPaymentSchema>;
 export type BillListQuery = z.output<typeof billListQuerySchema>;
+/** What DELETE /api/bills/[id] answers and POST /api/bills/restore takes. */
+export type BillSnapshot = z.output<typeof billRestoreSchema>;
 
 /** The transaction that paid one month ("YYYY-MM") of a bill. */
 export type BillPayment = {

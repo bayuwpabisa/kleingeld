@@ -13,7 +13,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 
-import { categories, transactions } from "@/db/schema";
+import { bills, categories, transactions } from "@/db/schema";
 import type { AppDb, DbExecutor } from "@/db/types";
 import type {
   CategoryTotal,
@@ -49,6 +49,8 @@ const dtoColumns = {
   note: transactions.note,
   billId: transactions.billId,
   billPeriod: transactions.billPeriod,
+  // From a left join, so null without a bill.
+  billName: bills.name,
   createdAt: transactions.createdAt,
   updatedAt: transactions.updatedAt,
   category: {
@@ -59,19 +61,29 @@ const dtoColumns = {
 };
 
 // What Drizzle returns for dtoColumns: the DTO, but with Date timestamps and
-// the bill link as two columns.
+// the bill link as three columns.
 type DtoRow = Omit<TransactionDto, "bill" | "createdAt" | "updatedAt"> & {
   billId: string | null;
   billPeriod: string | null;
+  billName: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
 
-function toDto({ billId, billPeriod, ...row }: DtoRow): TransactionDto {
+function toDto({
+  billId,
+  billPeriod,
+  billName,
+  ...row
+}: DtoRow): TransactionDto {
   return {
     ...row,
-    // A check constraint keeps the two columns both set or both null.
-    bill: billId && billPeriod ? { id: billId, period: billPeriod } : null,
+    // A check constraint keeps the link columns both set or both null, and
+    // the foreign key keeps the bill there while it is set.
+    bill:
+      billId && billPeriod && billName !== null
+        ? { id: billId, period: billPeriod, name: billName }
+        : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -84,7 +96,8 @@ function selectDtos(db: DbExecutor) {
   return db
     .select(dtoColumns)
     .from(transactions)
-    .innerJoin(categories, eq(categories.id, transactions.categoryId));
+    .innerJoin(categories, eq(categories.id, transactions.categoryId))
+    .leftJoin(bills, eq(bills.id, transactions.billId));
 }
 
 async function findOwned(db: DbExecutor, userId: string, id: string) {

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { bills, categories, transactions } from "@/db/schema";
 import type { AppDb, DbExecutor } from "@/db/types";
@@ -7,6 +7,7 @@ import type {
   BillInput,
   BillPayment,
   BillPaymentInput,
+  BillSnapshot,
   BillStatus,
   BillUpdate,
 } from "@/schemas/bill";
@@ -41,6 +42,11 @@ export type PayProblem =
   /** The month is paid already, or an older one is still unpaid. */
   | "not_next"
   | "paid_off";
+
+export type RestoreProblem =
+  | CategoryProblem
+  /** The id is taken: restored already, or another bill has it. */
+  | "already_exists";
 
 export type WriteResult<Data, Reason extends string> =
   { ok: true; data: Data } | { ok: false; reason: Reason };
@@ -274,23 +280,64 @@ export function updateBill(
   });
 }
 
+const snapshotColumns = {
+  id: bills.id,
+  kind: bills.kind,
+  name: bills.name,
+  categoryId: bills.categoryId,
+  amount: bills.amount,
+  dueDay: bills.dueDay,
+  firstPeriod: bills.firstPeriod,
+  totalInstallments: bills.totalInstallments,
+  paidBefore: bills.paidBefore,
+};
+
+type SnapshotRow = Omit<
+  BillSnapshot,
+  "kind" | "payments" | "totalInstallments" | "paidBefore"
+> & {
+  kind: BillSnapshot["kind"];
+  totalInstallments: number | null;
+  paidBefore: number;
+};
+
+/** A bill and its payments as Urungkan sends them back, oldest month first. */
+function toSnapshot(row: SnapshotRow, payments: BillPayment[]): BillSnapshot {
+  const { kind, totalInstallments, paidBefore, ...rest } = row;
+  const common = {
+    ...rest,
+    payments: payments
+      .map(({ transactionId, period }) => ({ transactionId, period }))
+      .sort((a, b) => (a.period < b.period ? -1 : 1)),
+  };
+  if (kind === "monthly") {
+    return { ...common, kind, totalInstallments: null, paidBefore: 0 };
+  }
+  // The `bills_installments` check gives every installment a count.
+  if (totalInstallments === null) throw new Error("Installment without count");
+  return { ...common, kind, totalInstallments, paidBefore };
+}
+
 /**
- * True when a bill was deleted; false when the user has no such bill. Its
- * payments stay as plain transactions.
+ * Deletes one of the user's bills and answers what it was, with the
+ * payments it let go, so Urungkan can bring it back exactly
+ * (`restoreBill`); null when the user has no such bill. The payments stay
+ * as plain transactions.
  */
 export function deleteBill(
   db: AppDb,
   userId: string,
   id: string,
-): Promise<boolean> {
+): Promise<BillSnapshot | null> {
   return db.transaction(async (tx) => {
     const [current] = await tx
-      .select({ id: bills.id })
+      .select(snapshotColumns)
       .from(bills)
       .where(ownedBy(userId, id))
       .limit(1)
       .for("update");
-    if (!current) return false;
+    if (!current) return null;
+    const payments = (await paymentsByBill(tx, userId, id)).get(id) ?? [];
 
     // The foreign key has no ON DELETE action, so the links go first.
     await tx
@@ -298,7 +345,65 @@ export function deleteBill(
       .set({ billId: null, billPeriod: null })
       .where(and(eq(transactions.billId, id), eq(transactions.userId, userId)));
     await tx.delete(bills).where(ownedBy(userId, id));
-    return true;
+    return toSnapshot(current, payments);
+  });
+}
+
+/**
+ * Brings a deleted bill back from its snapshot (Urungkan): the same id,
+ * first month and installments paid before, and its payments linked again.
+ * A payment is linked only while it is still the user's, pays no other bill
+ * and falls within the bill's months; one deleted since is left out.
+ */
+export function restoreBill(
+  db: AppDb,
+  userId: string,
+  snapshot: BillSnapshot,
+  today: string,
+): Promise<WriteResult<BillStatus, RestoreProblem>> {
+  return db.transaction(async (tx) => {
+    const problem = await checkCategory(tx, userId, snapshot.categoryId);
+    if (problem) return { ok: false, reason: problem };
+
+    // The same id, so the links and the rows the client still holds work
+    // again. A taken id (already restored, or any other bill) is refused.
+    const [created] = await tx
+      .insert(bills)
+      .values({
+        id: snapshot.id,
+        userId,
+        categoryId: snapshot.categoryId,
+        kind: snapshot.kind,
+        name: snapshot.name,
+        amount: snapshot.amount,
+        dueDay: snapshot.dueDay,
+        firstPeriod: snapshot.firstPeriod,
+        totalInstallments: snapshot.totalInstallments,
+        paidBefore: snapshot.paidBefore,
+      })
+      .onConflictDoNothing({ target: bills.id })
+      .returning({ id: bills.id });
+    if (!created) return { ok: false, reason: "already_exists" };
+
+    const last = lastPeriodOf(snapshot);
+    for (const { transactionId, period } of snapshot.payments) {
+      if (period < snapshot.firstPeriod) continue;
+      if (last !== null && period > last) continue;
+      await tx
+        .update(transactions)
+        .set({ billId: snapshot.id, billPeriod: period })
+        .where(
+          and(
+            eq(transactions.id, transactionId),
+            eq(transactions.userId, userId),
+            isNull(transactions.billId),
+          ),
+        );
+    }
+
+    const data = await findStatus(tx, userId, snapshot.id, today);
+    if (!data) throw new Error("The restored bill could not be read back");
+    return { ok: true, data };
   });
 }
 

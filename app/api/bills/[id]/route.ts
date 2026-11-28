@@ -38,8 +38,9 @@ export async function PATCH(request: Request, context: Context) {
 }
 
 /**
- * DELETE /api/bills/[id]: answers 204 with no body. Its payments stay as
- * transactions without the link.
+ * DELETE /api/bills/[id]: answers 200 with what the bill was and the
+ * payments it let go, which POST /api/bills/restore takes back for
+ * Urungkan. The payments stay as transactions without the link.
  */
 export async function DELETE(_request: Request, context: Context) {
   const user = await getCurrentUser();
@@ -47,6 +48,6 @@ export async function DELETE(_request: Request, context: Context) {
   const id = await billId(context);
   if (!id) return notFound();
 
-  const deleted = await deleteBill(db, user.id, id);
-  return deleted ? new Response(null, { status: 204 }) : notFound();
+  const snapshot = await deleteBill(db, user.id, id);
+  return snapshot ? Response.json(snapshot) : notFound();
 }

@@ -3,7 +3,7 @@
  */
 import { deleteBill, updateBill } from "@/features/bills/server/bills-repo";
 import { getCurrentUser } from "@/lib/session";
-import type { BillStatus } from "@/schemas/bill";
+import type { BillSnapshot, BillStatus } from "@/schemas/bill";
 
 import { DELETE, PATCH } from "./route";
 
@@ -190,16 +190,35 @@ describe("PATCH /api/bills/[id]", () => {
 });
 
 describe("DELETE /api/bills/[id]", () => {
-  it("answers 204 with an empty body", async () => {
-    remove.mockResolvedValue(true);
+  it("answers 200 with what Urungkan needs to bring it back", async () => {
+    const snapshot: BillSnapshot = {
+      id: ID,
+      kind: "installment",
+      name: "Cicilan laptop",
+      categoryId: status.category.id,
+      amount: 600_000,
+      dueDay: 12,
+      firstPeriod: "2026-10",
+      totalInstallments: 12,
+      paidBefore: 3,
+      payments: [
+        {
+          transactionId: "7d2c9a10-0000-4000-8000-000000000002",
+          period: "2026-10",
+        },
+      ],
+    };
+    remove.mockResolvedValue(snapshot);
+
     const response = await DELETE(deleteRequest(), ctx());
-    expect(response.status).toBe(204);
-    expect(await response.text()).toBe("");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(snapshot);
     expect(remove).toHaveBeenCalledWith({ name: "app-db" }, "alice", ID);
   });
 
   it("answers 404 when the user has no such bill", async () => {
-    remove.mockResolvedValue(false);
+    remove.mockResolvedValue(null);
     const response = await DELETE(deleteRequest(), ctx());
     expect(response.status).toBe(404);
   });
