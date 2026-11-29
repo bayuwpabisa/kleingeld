@@ -1,10 +1,15 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { Activity } from "react";
 
 import { ApiError, apiFetch } from "@/lib/api/client";
-import { billPaymentSchema, type BillStatus } from "@/schemas/bill";
+import { addMonths } from "@/lib/date";
+import {
+  billPaymentSchema,
+  type BillPaymentInput,
+  type BillStatus,
+} from "@/schemas/bill";
 import type { TransactionDto } from "@/schemas/transaction";
 import {
   installmentBill,
@@ -13,6 +18,8 @@ import {
 } from "@/test/bill-fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
 
+import { billKeys } from "../api/keys";
+import { dueDateOf } from "../bill-schedule";
 import { BillEditorProvider } from "./bill-editor";
 import { Bills } from "./bills";
 
@@ -31,6 +38,32 @@ const SEWA_ID = "0b6e5f00-0000-4000-8000-000000000002";
 const LAPTOP_ID = "0b6e5f00-0000-4000-8000-000000000003";
 
 let bills: BillStatus[];
+/** When set, GET /api/bills fails (500). */
+let listFails: boolean;
+
+/**
+ * The bill once `payment` is recorded: this month paid, or for a late month
+ * the one after it next (skipping this month when it is paid already).
+ */
+function afterPayment(bill: BillStatus, payment: BillPaymentInput) {
+  if (payment.period === bill.thisMonth?.period) {
+    return paidThisMonth(bill, payment.amount);
+  }
+  let period = addMonths(payment.period, 1);
+  if (period === bill.thisMonth?.period && bill.thisMonth.payment) {
+    period = addMonths(period, 1);
+  }
+  return {
+    ...bill,
+    paidCount: bill.paidCount + 1,
+    overdueCount: bill.overdueCount - 1,
+    next: {
+      period,
+      dueDate: dueDateOf(period, bill.dueDay),
+      installment: null,
+    },
+  };
+}
 
 function conflict(message: string) {
   return new ApiError({
@@ -54,13 +87,19 @@ beforeEach(() => {
       next: { period: "2026-11", dueDate: "2026-11-12", installment: 12 },
     }),
   ];
+  listFails = false;
   const unpaid = new Map<string, BillStatus>();
   fetchApi.mockImplementation(async (path, init) => {
     const method = init?.method ?? "GET";
     const body: unknown = init?.body
       ? JSON.parse(String(init.body))
       : undefined;
-    if (path === LIST_PATH) return bills;
+    if (path === LIST_PATH) {
+      if (listFails) {
+        throw new ApiError({ status: 500, code: "unknown", message: "x" });
+      }
+      return bills;
+    }
     const [, , resource, id, sub] = path.split("/");
     if (method === "POST" && resource === "bills" && sub === "payments") {
       const payment = billPaymentSchema.parse(body);
@@ -71,8 +110,11 @@ beforeEach(() => {
           "Periode ini sudah dibayar atau bukan giliran berikutnya",
         );
       }
-      const paid = paidThisMonth(bill, payment.amount);
-      const transactionId = paid.thisMonth?.payment?.transactionId ?? "";
+      const paid = afterPayment(bill, payment);
+      const transactionId =
+        payment.period === paid.thisMonth?.period
+          ? (paid.thisMonth.payment?.transactionId ?? "")
+          : `0b6e5f00-0000-4000-8000-0000${payment.period.replace("-", "")}00`;
       unpaid.set(transactionId, bill);
       bills = bills.map((b) => (b.id === id ? paid : b));
       const created: TransactionDto = {
@@ -131,6 +173,16 @@ function holdNext(method: "POST" | "DELETE") {
     release: () => request().release(),
     fail: (error: unknown) => request().fail(error),
   };
+}
+
+/** Lets the frames requested so far run (focus moves after the dialog closed). */
+async function nextFrames() {
+  for (let frame = 0; frame < 2; frame += 1) {
+    await act(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
+  }
 }
 
 const writes = (method: string) =>
@@ -394,6 +446,98 @@ describe("Bayar", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(button).toHaveFocus();
     expect(writes("POST")).toHaveLength(0);
+  });
+
+  it("moves focus to the bill under Sudah dibayar once it is paid", async () => {
+    // Its Bayar, which opened the dialog, is gone with the row it was in.
+    setup();
+    const { dialog } = await openPay("Paket data");
+    await confirm(dialog);
+
+    await waitFor(() => {
+      const paid = paidList();
+      if (!paid) throw new Error("No paid list");
+      expect(
+        within(paid).getByRole("button", { name: "Ubah tagihan Paket data" }),
+      ).toHaveFocus();
+    });
+  });
+
+  it("moves focus once: the next dialog returns it to its own Bayar", async () => {
+    setup();
+    const paket = await openPay("Paket data");
+    await confirm(paket.dialog);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Ubah tagihan Paket data" }),
+      ).toHaveFocus(),
+    );
+
+    const laptop = await openPay("Cicilan laptop");
+    await userEvent.click(
+      within(laptop.dialog).getByRole("button", { name: "Batal" }),
+    );
+    await nextFrames();
+
+    expect(laptop.button).toHaveFocus();
+  });
+
+  it("keeps focus on Bayar while an older month is still unpaid", async () => {
+    // September and October unpaid, November paid: after September the bill
+    // is listed under both, and Bayar (October now) is where to go on.
+    bills = bills.map((bill) =>
+      bill.id === PAKET_ID
+        ? {
+            ...paidThisMonth(bill),
+            next: {
+              period: "2026-09",
+              dueDate: "2026-09-10",
+              installment: null,
+            },
+            overdueCount: 2,
+          }
+        : bill,
+    );
+    setup();
+    const { dialog, button } = await openPay("Paket data");
+    await confirm(dialog);
+
+    await waitFor(() =>
+      expect(
+        within(unpaidList()).getByText("Okt", { selector: "time span" }),
+      ).toBeInTheDocument(),
+    );
+    await nextFrames();
+    expect(
+      within(unpaidList()).getByRole("button", { name: "Bayar Paket data" }),
+    ).toBe(button);
+    expect(button).toHaveFocus();
+  });
+
+  it("leaves focus on Bayar when the list fails to load again", async () => {
+    // The payment went through, but the page still shows the bill unpaid;
+    // a later load moves it without taking the focus along.
+    const { queryClient } = setup();
+    const { dialog, button } = await openPay("Paket data");
+    listFails = true;
+    await confirm(dialog);
+
+    await screen.findByText("Data gagal diperbarui. Coba lagi nanti.");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    await nextFrames();
+    expect(button).toHaveFocus();
+
+    listFails = false;
+    await act(() => queryClient.invalidateQueries({ queryKey: billKeys.all }));
+    await waitFor(() => expect(button).not.toBeInTheDocument());
+    await nextFrames();
+    const paid = paidList();
+    if (!paid) throw new Error("No paid list");
+    expect(
+      within(paid).getByRole("button", { name: "Ubah tagihan Paket data" }),
+    ).not.toHaveFocus();
   });
 
   it("is closed again when the page was hidden and shown", async () => {

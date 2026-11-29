@@ -25,6 +25,13 @@ type BillEditor = {
   paying: BillStatus | null;
   openPay: (bill: BillStatus) => void;
   closePay: () => void;
+  /**
+   * The id of the bill just paid, which gets the focus once the dialog has
+   * closed and the page shows the payment (useFocusAfterPayment), if any.
+   */
+  paid: string | null;
+  markPaid: (billId: string) => void;
+  clearPaid: () => void;
 };
 
 const BillEditorContext = createContext<BillEditor | null>(null);
@@ -42,10 +49,12 @@ export function BillEditorProvider({ children }: { children: ReactNode }) {
   const [editor, setEditor] = useState<BillEditorState>(CLOSED);
   const [deleting, setDeleting] = useState<BillStatus | null>(null);
   const [paying, setPaying] = useState<BillStatus | null>(null);
+  const [paid, setPaid] = useState<string | null>(null);
   useResetOnHide(() => {
     setEditor(CLOSED);
     setDeleting(null);
     setPaying(null);
+    setPaid(null);
   });
 
   const value: BillEditor = {
@@ -62,6 +71,9 @@ export function BillEditorProvider({ children }: { children: ReactNode }) {
     paying,
     openPay: setPaying,
     closePay: () => setPaying(null),
+    paid,
+    markPaid: setPaid,
+    clearPaid: () => setPaid(null),
   };
   return <BillEditorContext value={value}>{children}</BillEditorContext>;
 }

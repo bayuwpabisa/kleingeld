@@ -38,6 +38,11 @@ type PayBillDialogProps = {
   /** "YYYY-MM-DD" in Jakarta: the default payment date. */
   today: string;
   onClose: () => void;
+  /**
+   * Right before the dialog closes after a payment went through, with the
+   * bill's id. The bills have loaded again by then (usePayBill waits).
+   */
+  onPaid: (billId: string) => void;
 };
 
 /**
@@ -48,7 +53,12 @@ type PayBillDialogProps = {
  * busy until the server answers; then the dialog closes and the toast offers
  * Urungkan, or the dialog says what went wrong.
  */
-export function PayBillDialog({ bill, today, onClose }: PayBillDialogProps) {
+export function PayBillDialog({
+  bill,
+  today,
+  onClose,
+  onPaid,
+}: PayBillDialogProps) {
   return (
     <Dialog
       open={bill !== null}
@@ -65,6 +75,7 @@ export function PayBillDialog({ bill, today, onClose }: PayBillDialogProps) {
           next={bill.next}
           today={today}
           onClose={onClose}
+          onPaid={onPaid}
         />
       )}
     </Dialog>
@@ -76,11 +87,13 @@ function PayBillForm({
   next,
   today,
   onClose,
+  onPaid,
 }: {
   bill: BillStatus;
   next: BillNext;
   today: string;
   onClose: () => void;
+  onPaid: (billId: string) => void;
 }) {
   const pay = usePayBill();
   const previewId = useId();
@@ -129,7 +142,13 @@ function PayBillForm({
     // On the call, not the hook: they only matter while the dialog is shown.
     pay.mutate(
       { billId: bill.id, payment: { period: next.period, ...values } },
-      { onSuccess: onClose, onError: showFailure },
+      {
+        onSuccess: () => {
+          onPaid(bill.id);
+          onClose();
+        },
+        onError: showFailure,
+      },
     );
   }
 

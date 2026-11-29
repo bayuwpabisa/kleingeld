@@ -25,6 +25,7 @@ import { dueLabel, installmentProgress, kindLabel } from "../bill-schedule";
 import { BillDialogs } from "./bill-dialogs";
 import { CreateBillButton, useBillEditor } from "./bill-editor";
 import { DateBlock } from "./date-block";
+import { useFocusAfterPayment } from "./use-focus-after-payment";
 
 /** How many rows and cards the skeleton shows before the bills are known. */
 const SKELETON_UNPAID = 3;
@@ -47,8 +48,25 @@ export function Bills({ today }: { today: string }) {
   );
 }
 
+const payButtonId = (billId: string) => `bayar-${billId}`;
+const paidNameId = (billId: string) => `dibayar-${billId}`;
+
+/**
+ * Where the focus goes after paying: the bill's Bayar while it still has a
+ * month to pay (a late one), else its name under this month's payments.
+ */
+function focusAfterPayment(billId: string, bills: readonly BillStatus[]) {
+  const { unpaid, paidThisMonth } = billSections(bills);
+  if (unpaid.some((bill) => bill.id === billId)) return payButtonId(billId);
+  if (paidThisMonth.some((bill) => bill.id === billId)) {
+    return paidNameId(billId);
+  }
+  return null;
+}
+
 function BillsContent({ today }: { today: string }) {
   const { data, isError, isFetching, fetchStatus, refetch } = useBills(today);
+  useFocusAfterPayment(data, focusAfterPayment);
 
   if (data) {
     if (data.length === 0) {
@@ -305,13 +323,22 @@ function DueStatus({
  * A bill's name as the heading of its row or card, and the button that opens
  * "Ubah tagihan" (the row also gets a Bayar button, so the name is the
  * button rather than the whole row). `nameId` sits on the name alone, for a
- * meter named after the bill.
+ * meter named after the bill; `buttonId` on the button.
  */
-function BillName({ bill, nameId }: { bill: BillStatus; nameId?: string }) {
+function BillName({
+  bill,
+  nameId,
+  buttonId,
+}: {
+  bill: BillStatus;
+  nameId?: string;
+  buttonId?: string;
+}) {
   const { openEdit } = useBillEditor();
   return (
     <h3 className="min-w-0 font-medium">
       <button
+        id={buttonId}
         type="button"
         aria-label={`Ubah tagihan ${bill.name}`}
         title={bill.name}
@@ -327,12 +354,14 @@ function BillName({ bill, nameId }: { bill: BillStatus; nameId?: string }) {
 function RowFrame({
   date,
   bill,
+  nameButtonId,
   note,
   amount,
   action,
 }: {
   date: string;
   bill: BillStatus;
+  nameButtonId?: string;
   note: ReactNode;
   amount: number;
   /** Under the amount (wireframe 06): Bayar. */
@@ -342,7 +371,7 @@ function RowFrame({
     <li className="flex items-center gap-3 py-3">
       <DateBlock date={date} />
       <div className="min-w-0 flex-1">
-        <BillName bill={bill} />
+        <BillName bill={bill} buttonId={nameButtonId} />
         <div className="flex min-w-0 items-center gap-1 text-sm">{note}</div>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
@@ -358,6 +387,7 @@ function PayButton({ bill }: { bill: BillStatus }) {
   const { openPay } = useBillEditor();
   return (
     <Button
+      id={payButtonId(bill.id)}
       size="sm"
       aria-label={`Bayar ${bill.name}`}
       onClick={() => openPay(bill)}
@@ -406,6 +436,7 @@ function PaidRow({ bill, today }: { bill: BillStatus; today: string }) {
     <RowFrame
       date={month.dueDate}
       bill={bill}
+      nameButtonId={paidNameId(bill.id)}
       amount={month.payment.amount}
       note={<p className="truncate text-fg-muted">{paidNote(bill, today)}</p>}
     />

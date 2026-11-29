@@ -28,6 +28,7 @@ export function BillDialogs({ today }: { today: string }) {
     close,
     closeDelete,
     closePay,
+    markPaid,
     requestDelete,
   } = useBillEditor();
   const remove = useDeleteBill();
@@ -66,7 +67,12 @@ export function BillDialogs({ today }: { today: string }) {
         }
       />
 
-      <PayBillDialog bill={paying} today={today} onClose={closePay} />
+      <PayBillDialog
+        bill={paying}
+        today={today}
+        onClose={closePay}
+        onPaid={markPaid}
+      />
     </>
   );
 }
