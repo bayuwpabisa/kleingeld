@@ -3,6 +3,8 @@ import { Suspense } from "react";
 
 import { AddTransactionButton } from "@/components/app-shell/add-transaction-button";
 import { PageHeader } from "@/components/app-shell/page-header";
+import { BillOverviewSkeleton } from "@/features/dashboard/components/bill-overview";
+import { BillOverviewSection } from "@/features/dashboard/components/bill-overview-section";
 import { BudgetOverviewSkeleton } from "@/features/dashboard/components/budget-overview";
 import { BudgetOverviewSection } from "@/features/dashboard/components/budget-overview-section";
 import { CategoryBreakdownSkeleton } from "@/features/dashboard/components/category-breakdown";
@@ -45,19 +47,22 @@ export default function DashboardPage() {
           <CategoryBreakdownSection />
         </Suspense>
       </div>
-      {/* Transaksi terbaru, then Budget; bills join this row later
-          (wireframe 03). Three columns
-          only from 1440px: below that a card is too narrow for its heading
-          and "Lihat semua" on one line (measured at 1280px). Both column
-          counts use arbitrary breakpoints on purpose: Tailwind puts those
-          before the named ones (lg), so `lg:grid-cols-2` would win over
-          `min-[1440px]:grid-cols-3` at every width. */}
+      {/* Transaksi terbaru, Budget, then Tagihan terdekat (wireframe 03).
+          Three columns only from 1440px: below that a card is too narrow
+          for its heading and "Lihat semua" on one line (measured at
+          1280px), so from 1024px the bills card starts a second row. Both
+          column counts use arbitrary breakpoints on purpose: Tailwind puts
+          those before the named ones (lg), so `lg:grid-cols-2` would win
+          over `min-[1440px]:grid-cols-3` at every width. */}
       <div className="grid grid-cols-1 gap-6 min-[1024px]:grid-cols-2 min-[1440px]:grid-cols-3 lg:gap-4">
         <Suspense fallback={<RecentTransactionsSkeleton />}>
           <RecentTransactionsSection />
         </Suspense>
         <Suspense fallback={<BudgetOverviewSkeleton />}>
           <BudgetOverviewSection />
+        </Suspense>
+        <Suspense fallback={<BillOverviewSkeleton />}>
+          <BillOverviewSection />
         </Suspense>
       </div>
     </>

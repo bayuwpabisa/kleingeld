@@ -1,10 +1,9 @@
 "use client";
 
-import { CircleAlert, CircleCheck, ReceiptText, WifiOff } from "lucide-react";
+import { CircleCheck, ReceiptText, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { summaryFrameClasses, SummaryItem } from "@/components/summary-item";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Money } from "@/components/ui/money";
@@ -21,10 +20,16 @@ import {
   paidNote,
   type BillSections,
 } from "../bill-overview";
-import { dueLabel, installmentProgress, kindLabel } from "../bill-schedule";
+import { installmentProgress } from "../bill-schedule";
 import { BillDialogs } from "./bill-dialogs";
 import { CreateBillButton, useBillEditor } from "./bill-editor";
-import { DateBlock } from "./date-block";
+import {
+  BillRow,
+  BillRowSkeleton,
+  DueStatus,
+  PayButton,
+  UnpaidNote,
+} from "./bill-row";
 import { useFocusAfterPayment } from "./use-focus-after-payment";
 
 /** How many rows and cards the skeleton shows before the bills are known. */
@@ -283,43 +288,6 @@ function BillSection({
 }
 
 /**
- * When the next month is due ("Jatuh tempo 5 Des"); a late one in red with
- * an icon ("Terlambat 19 hari"), so lateness is not told by colour only.
- * It is never cut off: where the line is too narrow it wraps instead
- * (measured: "Terlambat 19 hari" beside the amount at 320px). `className`
- * says how it shares its line, see the callers.
- */
-function DueStatus({
-  bill,
-  today,
-  className,
-}: {
-  bill: BillStatus;
-  today: string;
-  className: string;
-}) {
-  const late = bill.overdueCount > 0;
-  return (
-    <p
-      className={cn(
-        "flex items-center gap-1",
-        late ? "font-medium text-danger" : "text-fg-muted",
-        className,
-      )}
-    >
-      {late && (
-        <CircleAlert
-          aria-hidden
-          className="size-4 shrink-0"
-          strokeWidth={1.75}
-        />
-      )}
-      <span>{dueLabel(bill, today)}</span>
-    </p>
-  );
-}
-
-/**
  * A bill's name as the heading of its row or card, and the button that opens
  * "Ubah tagihan" (the row also gets a Bayar button, so the name is the
  * button rather than the whole row). `nameId` sits on the name alone, for a
@@ -351,79 +319,17 @@ function BillName({
   );
 }
 
-function RowFrame({
-  date,
-  bill,
-  nameButtonId,
-  note,
-  amount,
-  action,
-}: {
-  date: string;
-  bill: BillStatus;
-  nameButtonId?: string;
-  note: ReactNode;
-  amount: number;
-  /** Under the amount (wireframe 06): Bayar. */
-  action?: ReactNode;
-}) {
-  return (
-    <li className="flex items-center gap-3 py-3">
-      <DateBlock date={date} />
-      <div className="min-w-0 flex-1">
-        <BillName bill={bill} buttonId={nameButtonId} />
-        <div className="flex min-w-0 items-center gap-1 text-sm">{note}</div>
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
-        <Money amount={amount} />
-        {action}
-      </div>
-    </li>
-  );
-}
-
-/** DESIGN.md › Baris tagihan: "Bayar", primary sm, named after the bill. */
-function PayButton({ bill }: { bill: BillStatus }) {
-  const { openPay } = useBillEditor();
-  return (
-    <Button
-      id={payButtonId(bill.id)}
-      size="sm"
-      aria-label={`Bayar ${bill.name}`}
-      onClick={() => openPay(bill)}
-    >
-      Bayar
-    </Button>
-  );
-}
-
-/** A bill still to pay: its oldest unpaid month, then the kind. */
+/** A bill still to pay: its oldest unpaid month, then the kind; Bayar. */
 function UnpaidRow({ bill, today }: { bill: BillStatus; today: string }) {
   const next = bill.next;
   if (!next) return null;
   return (
-    <RowFrame
+    <BillRow
       date={next.dueDate}
-      bill={bill}
+      name={<BillName bill={bill} />}
       amount={bill.amount}
-      action={<PayButton bill={bill} />}
-      note={
-        <>
-          {/* The status keeps its width and the kind gives way; only a
-              line narrower than the status makes it wrap (max-w-full).
-              Shrinking both by weight still took a few pixels from the
-              status and wrapped it at 390px (measured). */}
-          <DueStatus
-            bill={bill}
-            today={today}
-            className="max-w-full shrink-0"
-          />
-          <p className="min-w-0 truncate text-fg-muted">
-            <span aria-hidden>· </span>
-            {kindLabel(bill)}
-          </p>
-        </>
-      }
+      action={<PayButton bill={bill} id={payButtonId(bill.id)} />}
+      note={<UnpaidNote bill={bill} today={today} />}
     />
   );
 }
@@ -433,35 +339,12 @@ function PaidRow({ bill, today }: { bill: BillStatus; today: string }) {
   const month = bill.thisMonth;
   if (!month?.payment) return null;
   return (
-    <RowFrame
+    <BillRow
       date={month.dueDate}
-      bill={bill}
-      nameButtonId={paidNameId(bill.id)}
+      name={<BillName bill={bill} buttonId={paidNameId(bill.id)} />}
       amount={month.payment.amount}
       note={<p className="truncate text-fg-muted">{paidNote(bill, today)}</p>}
     />
-  );
-}
-
-/**
- * A row the same height as a bill row: the 48px block sets it, or in the
- * unpaid list the amount over its Bayar button (24 + 4 + 32px).
- */
-function BillRowSkeleton({ withAction = false }: { withAction?: boolean }) {
-  return (
-    <li aria-hidden className="flex items-center gap-3 py-3">
-      <Skeleton className="size-12 shrink-0 rounded-lg" />
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <Skeleton className="h-4 w-2/5" />
-        <Skeleton className="h-3.5 w-3/5" />
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
-        <div className="flex h-6 items-center">
-          <Skeleton className="h-4 w-20" />
-        </div>
-        {withAction && <Skeleton className="h-8 w-16 rounded-lg" />}
-      </div>
-    </li>
   );
 }
 
