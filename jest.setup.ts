@@ -1,9 +1,16 @@
 import "@testing-library/jest-dom";
+import { configure } from "@testing-library/dom";
 import { toHaveNoViolations } from "jest-axe";
 
 import { DESKTOP_WIDTH, setViewportWidth } from "./test/viewport";
 
 expect.extend(toHaveNoViolations);
+
+// findBy* and waitFor give up after 5 s, not 1 s. A file's first render is
+// slow while the full suite runs (measured: 318-471 ms alone, up to 2030 ms
+// next to the PGlite suites, which compile WASM and fill the CPU), and the
+// 1 s default failed such a test now and then with the page still loading.
+configure({ asyncUtilTimeout: 5000 });
 
 // Any console.error fails the test. React's act() and prop warnings, and
 // errors a component swallows, only show up there; an ignored one hides a
