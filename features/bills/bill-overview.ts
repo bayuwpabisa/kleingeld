@@ -1,7 +1,13 @@
-import { shortDate } from "@/lib/date";
+import { monthLabel } from "@/features/transactions/periods";
+import { addMonths, formatDate, shortDate } from "@/lib/date";
 import type { BillStatus } from "@/schemas/bill";
 
-import { byDueDate, installmentOf, installmentProgress } from "./bill-schedule";
+import {
+  byDueDate,
+  dueDateOf,
+  installmentOf,
+  installmentProgress,
+} from "./bill-schedule";
 
 // How the Bills page splits and adds up the bills of GET /api/bills. Pure.
 
@@ -55,6 +61,33 @@ export function paidNote(bill: BillStatus, today: string): string {
   return installment === null
     ? `${paid} · Tagihan bulanan`
     : `${paid} · angsuran ${installment} dari ${bill.totalInstallments}`;
+}
+
+/**
+ * What paying the next month leaves (the pay dialog): "Tagihan berikutnya
+ * jatuh tempo 5 Des 2026.", "Setelah ini, November 2026 masih terlambat.",
+ * or for the last installment "Ini angsuran terakhir. Cicilan lunas setelah
+ * dibayar." Empty when nothing is left to pay.
+ */
+export function afterPaymentNote(bill: BillStatus, today: string): string {
+  const next = bill.next;
+  if (!next) return "";
+  if (
+    bill.totalInstallments !== null &&
+    next.installment === bill.totalInstallments
+  ) {
+    return "Ini angsuran terakhir. Cicilan lunas setelah dibayar.";
+  }
+  // Months are paid in order, so the one after is unpaid, unless it is this
+  // month and paid already (an older month's payment deleted later).
+  let following = addMonths(next.period, 1);
+  if (following === bill.thisMonth?.period && bill.thisMonth.payment) {
+    following = addMonths(following, 1);
+  }
+  const due = dueDateOf(following, bill.dueDay);
+  return due < today
+    ? `Setelah ini, ${monthLabel(following)} masih terlambat.`
+    : `Tagihan berikutnya jatuh tempo ${formatDate(due)}.`;
 }
 
 export type BillTotals = {

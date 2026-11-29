@@ -13,15 +13,23 @@ import { useDeleteBill } from "../api/use-delete-bill";
 import { installmentProgress } from "../bill-schedule";
 import { useBillEditor } from "./bill-editor";
 import { BillForm, KIND_LABELS } from "./bill-form";
+import { PayBillDialog } from "./pay-bill-dialog";
 
 /**
  * The Bills page's dialogs, opened through BillEditorProvider: "Tambah
- * tagihan" / "Ubah tagihan" (a bottom sheet on phones) and "Hapus tagihan
- * ini?". Rendered by Bills.
+ * tagihan" / "Ubah tagihan" (a bottom sheet on phones), "Hapus tagihan ini?"
+ * and "Tandai sudah dibayar?". Rendered by Bills, which knows `today`.
  */
-export function BillDialogs() {
-  const { editor, deleting, close, closeDelete, requestDelete } =
-    useBillEditor();
+export function BillDialogs({ today }: { today: string }) {
+  const {
+    editor,
+    deleting,
+    paying,
+    close,
+    closeDelete,
+    closePay,
+    requestDelete,
+  } = useBillEditor();
   const remove = useDeleteBill();
 
   return (
@@ -57,6 +65,8 @@ export function BillDialogs() {
           remove.mutate(bill.id, { onSettled: closeDelete })
         }
       />
+
+      <PayBillDialog bill={paying} today={today} onClose={closePay} />
     </>
   );
 }

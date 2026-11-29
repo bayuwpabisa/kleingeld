@@ -4,6 +4,7 @@ import { CircleAlert, CircleCheck, ReceiptText, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { summaryFrameClasses, SummaryItem } from "@/components/summary-item";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Money } from "@/components/ui/money";
@@ -23,6 +24,7 @@ import {
 import { dueLabel, installmentProgress, kindLabel } from "../bill-schedule";
 import { BillDialogs } from "./bill-dialogs";
 import { CreateBillButton, useBillEditor } from "./bill-editor";
+import { DateBlock } from "./date-block";
 
 /** How many rows and cards the skeleton shows before the bills are known. */
 const SKELETON_UNPAID = 3;
@@ -40,7 +42,7 @@ export function Bills({ today }: { today: string }) {
   return (
     <>
       <BillsContent today={today} />
-      <BillDialogs />
+      <BillDialogs today={today} />
     </>
   );
 }
@@ -189,7 +191,7 @@ function BillBoard({
             <UnpaidRow key={bill.id} bill={bill} today={today} />
           ))}
           skeleton={Array.from({ length: SKELETON_UNPAID }, (_, index) => (
-            <BillRowSkeleton key={index} />
+            <BillRowSkeleton key={index} withAction />
           ))}
         />
         <BillSection
@@ -262,28 +264,6 @@ function BillSection({
   );
 }
 
-const monthShort = new Intl.DateTimeFormat("id-ID", {
-  month: "short",
-  timeZone: "UTC",
-});
-
-/** DESIGN.md › Baris tagihan: the due day over its month, in a 48px block. */
-function DateBlock({ date }: { date: string }) {
-  return (
-    <time
-      dateTime={date}
-      className="flex size-12 shrink-0 flex-col items-center justify-center rounded-lg bg-surface-muted"
-    >
-      <span className="text-lg leading-6 font-semibold">
-        {date.slice(8, 10)}
-      </span>
-      <span className="text-xs leading-4 text-fg-muted">
-        {monthShort.format(new Date(`${date}T00:00:00Z`))}
-      </span>
-    </time>
-  );
-}
-
 /**
  * When the next month is due ("Jatuh tempo 5 Des"); a late one in red with
  * an icon ("Terlambat 19 hari"), so lateness is not told by colour only.
@@ -349,11 +329,14 @@ function RowFrame({
   bill,
   note,
   amount,
+  action,
 }: {
   date: string;
   bill: BillStatus;
   note: ReactNode;
   amount: number;
+  /** Under the amount (wireframe 06): Bayar. */
+  action?: ReactNode;
 }) {
   return (
     <li className="flex items-center gap-3 py-3">
@@ -362,8 +345,25 @@ function RowFrame({
         <BillName bill={bill} />
         <div className="flex min-w-0 items-center gap-1 text-sm">{note}</div>
       </div>
-      <Money amount={amount} className="shrink-0" />
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <Money amount={amount} />
+        {action}
+      </div>
     </li>
+  );
+}
+
+/** DESIGN.md › Baris tagihan: "Bayar", primary sm, named after the bill. */
+function PayButton({ bill }: { bill: BillStatus }) {
+  const { openPay } = useBillEditor();
+  return (
+    <Button
+      size="sm"
+      aria-label={`Bayar ${bill.name}`}
+      onClick={() => openPay(bill)}
+    >
+      Bayar
+    </Button>
   );
 }
 
@@ -376,6 +376,7 @@ function UnpaidRow({ bill, today }: { bill: BillStatus; today: string }) {
       date={next.dueDate}
       bill={bill}
       amount={bill.amount}
+      action={<PayButton bill={bill} />}
       note={
         <>
           {/* The status keeps its width and the kind gives way; only a
@@ -411,8 +412,11 @@ function PaidRow({ bill, today }: { bill: BillStatus; today: string }) {
   );
 }
 
-/** A row the same height as a bill row: the 48px block sets it. */
-function BillRowSkeleton() {
+/**
+ * A row the same height as a bill row: the 48px block sets it, or in the
+ * unpaid list the amount over its Bayar button (24 + 4 + 32px).
+ */
+function BillRowSkeleton({ withAction = false }: { withAction?: boolean }) {
   return (
     <li aria-hidden className="flex items-center gap-3 py-3">
       <Skeleton className="size-12 shrink-0 rounded-lg" />
@@ -420,7 +424,12 @@ function BillRowSkeleton() {
         <Skeleton className="h-4 w-2/5" />
         <Skeleton className="h-3.5 w-3/5" />
       </div>
-      <Skeleton className="h-4 w-20 shrink-0" />
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <div className="flex h-6 items-center">
+          <Skeleton className="h-4 w-20" />
+        </div>
+        {withAction && <Skeleton className="h-8 w-16 rounded-lg" />}
+      </div>
     </li>
   );
 }

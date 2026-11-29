@@ -4,7 +4,12 @@ import {
   paidThisMonth,
 } from "@/test/bill-fixtures";
 
-import { billSections, billTotals, paidNote } from "./bill-overview";
+import {
+  afterPaymentNote,
+  billSections,
+  billTotals,
+  paidNote,
+} from "./bill-overview";
 
 // Today is 2026-11-29 in every case.
 
@@ -90,6 +95,54 @@ describe("paidNote", () => {
 
   it("is empty for a bill without a payment this month", () => {
     expect(paidNote(paket, "2026-11-29")).toBe("");
+  });
+});
+
+describe("afterPaymentNote", () => {
+  const today = "2026-11-29";
+
+  it("says when the next month is due", () => {
+    const internet = monthly("Internet rumah", 5);
+    expect(afterPaymentNote(internet, today)).toBe(
+      "Tagihan berikutnya jatuh tempo 5 Des 2026.",
+    );
+  });
+
+  it("says a later month is still late", () => {
+    // October and November both unpaid: paying October leaves November.
+    const late = monthly("Paket data", 10, {
+      next: { period: "2026-10", dueDate: "2026-10-10", installment: null },
+      overdueCount: 2,
+    });
+    expect(afterPaymentNote(late, today)).toBe(
+      "Setelah ini, November 2026 masih terlambat.",
+    );
+  });
+
+  it("skips a later month that is already paid", () => {
+    // October's payment was deleted after November was paid.
+    const october = {
+      ...paidThisMonth(monthly("Sewa kos", 1)),
+      next: { period: "2026-10", dueDate: "2026-10-01", installment: null },
+      overdueCount: 1,
+    };
+    expect(afterPaymentNote(october, today)).toBe(
+      "Tagihan berikutnya jatuh tempo 1 Des 2026.",
+    );
+  });
+
+  it("says the last installment pays the installment off", () => {
+    const last = installment("Cicilan laptop", {
+      paidCount: 11,
+      next: { period: "2026-11", dueDate: "2026-11-12", installment: 12 },
+    });
+    expect(afterPaymentNote(last, today)).toBe(
+      "Ini angsuran terakhir. Cicilan lunas setelah dibayar.",
+    );
+  });
+
+  it("is empty for a paid-off installment", () => {
+    expect(afterPaymentNote(hp, today)).toBe("");
   });
 });
 

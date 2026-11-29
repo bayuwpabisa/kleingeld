@@ -21,6 +21,10 @@ type BillEditor = {
   /** From the form: the form closes and the confirmation opens. */
   requestDelete: (bill: BillStatus) => void;
   closeDelete: () => void;
+  /** The bill whose "Tandai sudah dibayar?" is open, if any. */
+  paying: BillStatus | null;
+  openPay: (bill: BillStatus) => void;
+  closePay: () => void;
 };
 
 const BillEditorContext = createContext<BillEditor | null>(null);
@@ -28,18 +32,20 @@ const BillEditorContext = createContext<BillEditor | null>(null);
 const CLOSED: BillEditorState = { mode: "closed" };
 
 /**
- * The state of the Bills page's dialogs, shared by the header's "Tambah
- * tagihan" (prerendered) and the bills streamed in below it, which render
- * the dialogs (BillDialogs). Plain React state, like the Budget page. A
+ * The state of the bill dialogs (add, change, delete, pay), shared by the
+ * Bills page's header "Tambah tagihan" (prerendered) and the bills streamed
+ * in below it, which render the dialogs (BillDialogs). Plain React state, like the Budget page. A
  * hidden page keeps its state (cacheComponents), so the dialogs close when
  * the page is left and do not open again on coming back.
  */
 export function BillEditorProvider({ children }: { children: ReactNode }) {
   const [editor, setEditor] = useState<BillEditorState>(CLOSED);
   const [deleting, setDeleting] = useState<BillStatus | null>(null);
+  const [paying, setPaying] = useState<BillStatus | null>(null);
   useResetOnHide(() => {
     setEditor(CLOSED);
     setDeleting(null);
+    setPaying(null);
   });
 
   const value: BillEditor = {
@@ -53,6 +59,9 @@ export function BillEditorProvider({ children }: { children: ReactNode }) {
       setDeleting(bill);
     },
     closeDelete: () => setDeleting(null),
+    paying,
+    openPay: setPaying,
+    closePay: () => setPaying(null),
   };
   return <BillEditorContext value={value}>{children}</BillEditorContext>;
 }
