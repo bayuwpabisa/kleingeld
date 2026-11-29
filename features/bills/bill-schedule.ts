@@ -58,7 +58,8 @@ function monthsFrom(from: string, to: string): number {
   return (toYear - fromYear) * 12 + (toMonth - fromMonth);
 }
 
-function installmentOf(bill: BillPlan, period: string): number | null {
+/** Which installment a month pays, counting those paid before; null for a monthly bill. */
+export function installmentOf(bill: BillPlan, period: string): number | null {
   return bill.kind === "installment"
     ? bill.paidBefore + monthsFrom(bill.firstPeriod, period) + 1
     : null;

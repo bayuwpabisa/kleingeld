@@ -8,18 +8,21 @@ import { cn } from "@/lib/cn";
  * One labelled amount of a summary (DESIGN.md › Kartu ringkasan dashboard):
  * on phones a part of one filled card, from lg a card of its own (the same
  * border, radius and padding as Card). Used by the dashboard's month summary
- * and the Budget page. Without an amount it is its own skeleton.
+ * and the Budget and Bills pages. Without an amount it is its own skeleton.
  */
 export function SummaryItem({
   label,
   amount,
   amountClass,
+  unit,
   note,
   noteClass,
   className,
 }: {
   label: ReactNode;
   amount: number | undefined;
+  /** A count instead of rupiah: "1 cicilan" for `unit: "cicilan"`. */
+  unit?: string;
   /** Font size and the fixed height of the amount's row. */
   amountClass: string;
   note: ReactNode;
@@ -46,10 +49,21 @@ export function SummaryItem({
         </>
       ) : (
         <>
-          <Money
-            amount={amount}
-            className={cn("mt-1 flex items-center", amountClass)}
-          />
+          {unit ? (
+            <p
+              className={cn(
+                "mt-1 flex items-center font-semibold whitespace-nowrap tabular-nums",
+                amountClass,
+              )}
+            >
+              {amount} {unit}
+            </p>
+          ) : (
+            <Money
+              amount={amount}
+              className={cn("mt-1 flex items-center", amountClass)}
+            />
+          )}
           <div className={noteClass}>
             <p className="mt-1 text-sm text-fg-muted">{note}</p>
           </div>
