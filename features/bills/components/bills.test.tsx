@@ -18,6 +18,7 @@ import {
 import { renderWithProviders } from "@/test/render-with-providers";
 
 import { billKeys } from "../api/keys";
+import { BillEditorProvider } from "./bill-editor";
 import { Bills, BillsSkeleton } from "./bills";
 
 jest.mock("@/lib/api/client", () => ({
@@ -49,6 +50,15 @@ const hp = installmentBill("Cicilan HP", {
 // As GET /api/bills answers: earliest due first, paid-off last.
 const BILLS = [paket, sewa, listrik, laptop, asuransi, hp];
 
+// The page wraps them in the provider of the bill dialogs.
+function BillsPage() {
+  return (
+    <BillEditorProvider>
+      <Bills today={TODAY} />
+    </BillEditorProvider>
+  );
+}
+
 function serverState(rows: BillStatus[]) {
   const server = new QueryClient();
   server.setQueryData(billKeys.list(TODAY), rows);
@@ -58,7 +68,7 @@ function serverState(rows: BillStatus[]) {
 function renderHydrated(rows: BillStatus[]) {
   return renderWithProviders(
     <HydrationBoundary state={serverState(rows)}>
-      <Bills today={TODAY} />
+      <BillsPage />
     </HydrationBoundary>,
   );
 }
@@ -203,6 +213,9 @@ describe("Bills with the server's data", () => {
     expect(
       screen.queryByRole("region", { name: "Ringkasan tagihan" }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Tambah tagihan" }),
+    ).toBeInTheDocument();
   });
 
   it("loads again after a change elsewhere", async () => {
@@ -230,7 +243,7 @@ describe("Bills with the server's data", () => {
 describe("Bills without the server's data", () => {
   it("shows the skeleton, then loads the bills from the API", async () => {
     fetchApi.mockResolvedValueOnce(BILLS);
-    renderWithProviders(<Bills today={TODAY} />);
+    renderWithProviders(<BillsPage />);
 
     expect(summary()).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByText("Paket data")).not.toBeInTheDocument();
@@ -246,7 +259,7 @@ describe("Bills without the server's data", () => {
     fetchApi.mockRejectedValueOnce(
       new ApiError({ status: 500, code: "unknown", message: "x" }),
     );
-    renderWithProviders(<Bills today={TODAY} />);
+    renderWithProviders(<BillsPage />);
 
     expect(
       await screen.findByText(
@@ -262,7 +275,7 @@ describe("Bills without the server's data", () => {
 
   it("says it waits for the connection while offline", async () => {
     act(() => onlineManager.setOnline(false));
-    renderWithProviders(<Bills today={TODAY} />);
+    renderWithProviders(<BillsPage />);
 
     expect(
       await screen.findByText(

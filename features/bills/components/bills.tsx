@@ -21,6 +21,8 @@ import {
   type BillSections,
 } from "../bill-overview";
 import { dueLabel, installmentProgress, kindLabel } from "../bill-schedule";
+import { BillDialogs } from "./bill-dialogs";
+import { CreateBillButton, useBillEditor } from "./bill-editor";
 
 /** How many rows and cards the skeleton shows before the bills are known. */
 const SKELETON_UNPAID = 3;
@@ -31,8 +33,19 @@ const SKELETON_PAID = 2;
  * the month's totals, then the bills still to pay, this month's payments and
  * the installments. The page hands the server's bills to the query cache, so
  * they show at once; they load again after any bill or transaction change.
+ * A bill's name opens its "Ubah tagihan" dialog. Needs a BillEditorProvider
+ * above it.
  */
 export function Bills({ today }: { today: string }) {
+  return (
+    <>
+      <BillsContent today={today} />
+      <BillDialogs />
+    </>
+  );
+}
+
+function BillsContent({ today }: { today: string }) {
   const { data, isError, isFetching, fetchStatus, refetch } = useBills(today);
 
   if (data) {
@@ -41,6 +54,7 @@ export function Bills({ today }: { today: string }) {
         <EmptyState
           icon={ReceiptText}
           message="Belum ada tagihan. Catat tagihan rutin dan cicilan supaya tidak telat bayar."
+          action={<CreateBillButton />}
         />
       );
     }
@@ -307,14 +321,37 @@ function DueStatus({
   );
 }
 
+/**
+ * A bill's name as the heading of its row or card, and the button that opens
+ * "Ubah tagihan" (the row also gets a Bayar button, so the name is the
+ * button rather than the whole row). `nameId` sits on the name alone, for a
+ * meter named after the bill.
+ */
+function BillName({ bill, nameId }: { bill: BillStatus; nameId?: string }) {
+  const { openEdit } = useBillEditor();
+  return (
+    <h3 className="min-w-0 font-medium">
+      <button
+        type="button"
+        aria-label={`Ubah tagihan ${bill.name}`}
+        title={bill.name}
+        onClick={() => openEdit(bill)}
+        className="block max-w-full truncate text-left hover:underline"
+      >
+        <span id={nameId}>{bill.name}</span>
+      </button>
+    </h3>
+  );
+}
+
 function RowFrame({
   date,
-  name,
+  bill,
   note,
   amount,
 }: {
   date: string;
-  name: string;
+  bill: BillStatus;
   note: ReactNode;
   amount: number;
 }) {
@@ -322,9 +359,7 @@ function RowFrame({
     <li className="flex items-center gap-3 py-3">
       <DateBlock date={date} />
       <div className="min-w-0 flex-1">
-        <h3 className="truncate font-medium" title={name}>
-          {name}
-        </h3>
+        <BillName bill={bill} />
         <div className="flex min-w-0 items-center gap-1 text-sm">{note}</div>
       </div>
       <Money amount={amount} className="shrink-0" />
@@ -339,7 +374,7 @@ function UnpaidRow({ bill, today }: { bill: BillStatus; today: string }) {
   return (
     <RowFrame
       date={next.dueDate}
-      name={bill.name}
+      bill={bill}
       amount={bill.amount}
       note={
         <>
@@ -369,7 +404,7 @@ function PaidRow({ bill, today }: { bill: BillStatus; today: string }) {
   return (
     <RowFrame
       date={month.dueDate}
-      name={bill.name}
+      bill={bill}
       amount={month.payment.amount}
       note={<p className="truncate text-fg-muted">{paidNote(bill, today)}</p>}
     />
@@ -409,13 +444,7 @@ function InstallmentCard({ bill, today }: { bill: BillStatus; today: string }) {
   return (
     <li className={installmentCardClasses}>
       <div className="flex h-6 items-center justify-between gap-3">
-        <h3
-          id={nameId}
-          className="min-w-0 truncate font-medium"
-          title={bill.name}
-        >
-          {bill.name}
-        </h3>
+        <BillName bill={bill} nameId={nameId} />
         <p className="flex shrink-0 items-center gap-1 text-sm text-fg-muted">
           {paidOff && (
             <CircleCheck
