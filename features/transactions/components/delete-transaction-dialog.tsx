@@ -7,6 +7,7 @@ import { Money } from "@/components/ui/money";
 import { formatDate } from "@/lib/date";
 
 import { useTransaction } from "../api/use-transaction";
+import { monthLabel } from "../periods";
 import { transactionTitle } from "./transaction-title";
 
 type DeleteTransactionDialogProps = {
@@ -55,6 +56,8 @@ export function DeleteTransactionDialog({
         {transaction
           ? `Saldo dan budget ${transaction.category.name} bulan ini akan dihitung ulang.`
           : "Saldo dan budget bulan ini akan dihitung ulang."}
+        {transaction?.bill &&
+          ` Tagihan ${transaction.bill.name} ${monthLabel(transaction.bill.period)} akan kembali belum dibayar.`}
       </p>
       <DialogActions>
         <Button variant="secondary" onClick={onClose}>
