@@ -6,7 +6,7 @@ A personal finance app for tracking transactions, monthly budgets per category, 
 
 **Live:** [kleingeld.vercel.app](https://kleingeld.vercel.app)
 
-> **Status: v0.2 (transactions).** On the live site, sign in with the demo account ("Coba akun demo") and add, edit, delete, search and filter transactions. The demo data resets on every demo sign-in. Dashboard, budgets and bills arrive in v0.3 (the dashboard and budgets are already on `develop`); Google and GitHub sign-in are built but switched on for the live site in v1.0.
+> **Status: v0.2 (transactions).** On the live site, sign in with the demo account ("Coba akun demo") and add, edit, delete, search and filter transactions. The demo data resets on every demo sign-in. Dashboard, budgets and bills arrive in v0.3 (the dashboard, budgets and bills are already on `develop`); Google and GitHub sign-in are built but switched on for the live site in v1.0.
 
 ## Roadmap
 
@@ -21,12 +21,15 @@ Dates of released versions are when they shipped; the others are targets, update
 
 What v0.3 contains so far:
 
-- [x] Dashboard rendered on the server and streamed in parts: this month's balance, income and expenses, the latest transactions, and a budget card; the data reaches the browser through the query cache, so the first load makes no API calls
+- [x] Dashboard rendered on the server and streamed in parts: this month's balance, income and expenses, the latest transactions, a budget card and the bills due next (with Bayar); the data reaches the browser through the query cache, so the first load makes no API calls
 - [x] Charts with Recharts: income vs expenses over six months, and this month's expenses per category as ranked bars; each chart can be swapped for a table, has a text summary for screen readers and moves between bars with the arrow keys
 - [x] Budgets: one monthly limit per expense category, a meter per category that warns from 80% and when over the limit (icon and text, not only colour), totals, and a banner naming the categories that need attention
 - [x] Create, change and delete budgets in a dialog (a bottom sheet on phones) with a live preview of the meter; delete can be undone; adding or changing a transaction updates the budgets at once
-- [x] 834 tests with Jest, React Testing Library and jest-axe
-- [ ] Recurring bills and installments, performance and accessibility audit
+- [x] Recurring bills and installments: what is still to pay this month (late months first, marked with an icon and text), what is paid, and each installment's progress and what is left; months are paid in order, so a missed month stays late until it is paid
+- [x] Mark a bill as paid, with an amount that can differ from the bill's (an electricity bill changes every month): the payment is an expense transaction linked to that month, so it counts in the budgets and charts, and deleting it makes the month unpaid again; both can be undone
+- [x] Create, change and delete bills in a dialog; undoing a delete brings back the same bill with its late months and payments
+- [x] 1,122 tests with Jest, React Testing Library and jest-axe
+- [ ] Performance and accessibility audit
 
 What v0.2 contains:
 
@@ -128,13 +131,20 @@ REST Route Handlers under `/api`, used by the app itself. Requests and responses
 | `POST` | `/api/budgets` | `{ categoryId, amount }` | `201` with the budget; `409` when the category already has one |
 | `PATCH` | `/api/budgets/{id}` | `{ amount }` | `200` with the updated budget |
 | `DELETE` | `/api/budgets/{id}` | | `204` |
+| `GET` | `/api/bills?date=YYYY-MM-DD` | | `200` with each bill and its schedule on that date (`paidCount`, `next` month to pay, `overdueCount`, `thisMonth` with its payment), earliest due first |
+| `POST` | `/api/bills` | `{ kind, name, categoryId, amount, dueDay, totalInstallments?, paidBefore? }` | `201` with the bill and its schedule |
+| `PATCH` | `/api/bills/{id}` | any field above but `kind` | `200` with the bill and its schedule |
+| `DELETE` | `/api/bills/{id}` | | `200` with a snapshot of the bill and its payments, for undo |
+| `POST` | `/api/bills/restore` | the snapshot from `DELETE` | `201` with the same bill again; `409` when it is back already |
+| `POST` | `/api/bills/{id}/payments` | `{ period, date, amount }` | `201` with the expense transaction; `409` when `period` is not the oldest unpaid month or the installment is paid off |
 
 - List and summary parameters: `q` searches the note and the category name (case-insensitive, up to 100 characters); `type`; `category` (a category id); `from` and `to` (`YYYY-MM-DD`, both included, `from` ≤ `to`); `sort` is `date` (default) or `amount`, `order` is `desc` (default) or `asc`; `page` from 1, `pageSize` 1–100 (default 20). Ties are broken by date, entry time and id, so pages never overlap.
 - `type` is `income` or `expense`; `amount` is whole rupiah (integer, 1 to 1,000,000,000,000); `date` is `YYYY-MM-DD`; `note` is up to 200 characters (blank or `null` clears it). The category must be one of the user's own, of the same type.
 - Unknown fields such as `userId` are refused: the user always comes from the session.
 - Bodies must be sent as `application/json` (otherwise `415`).
 - A budget is a fixed monthly limit: it holds every month until it is changed or deleted, and is removed with its category. Only expense categories of the user can have one, one budget per category; a new category means a new budget, so `PATCH` changes the amount only.
-- A transaction or budget of another user answers `404`, the same as one that does not exist.
+- A bill is `monthly` or an `installment` (`totalInstallments` 2–120, `paidBefore` = installments paid before it was added here, fewer than the total), due every month on `dueDay` (1–31; in a shorter month on its last day), in one of the user's expense categories. Its first month is the next due date from today (Jakarta time). Months are paid in order: a payment is an expense transaction linked to the bill and its month (`bill: { id, period, name }` on the transaction, `null` otherwise), one per month; deleting that transaction makes the month unpaid again, and deleting the bill keeps its transactions without the link.
+- A transaction, budget or bill of another user answers `404`, the same as one that does not exist.
 
 Errors share one shape. Messages are in Indonesian because the UI shows them:
 
@@ -173,7 +183,7 @@ Adding, editing and deleting transactions is optimistic: the list changes at onc
 
 The transactions page keeps its search, filters (period, category, type), order and page in the URL, with the same names as the API, so a filtered list can be bookmarked and shared (`/transactions?q=kopi&type=expense&sort=amount`). Changes use the browser's history API, which Next.js syncs with `useSearchParams`: no server round trip, and Back returns to the previous filters. The search waits until typing stops (300 ms), and a request whose answer is no longer wanted is cancelled through its `AbortSignal`. Desktop pages through a table; phones load more rows with "Muat lebih banyak". Optimistic changes follow each cached list's filters and order, so a new row only appears in lists it belongs to.
 
-The dashboard and the Budget page are Server Components that run the same queries as the API on the server and hand the results to the query cache (`HydrationBoundary`), each part behind its own `<Suspense>` with a skeleton of the same height. Budget changes are not optimistic: the form is short and rarely used, so Simpan waits for the server, and a refused category is shown under its field. A budget's usage comes from transactions, so every transaction change also refetches the budgets.
+The dashboard, the Budget page and the Bills page are Server Components that run the same queries as the API on the server and hand the results to the query cache (`HydrationBoundary`), each part behind its own `<Suspense>` with a skeleton of the same height. Budget and bill changes are not optimistic: the forms are short and rarely used, so Simpan (or Tandai dibayar) waits for the server, and a refused field is shown under that field. A budget's usage and a bill's payments come from transactions, so every transaction change also refetches the budgets and the bills. Undoing the delete of a bill's payment pays that month again through the bill, so the link comes back.
 
 ## Scripts
 
