@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { useToast } from "@/components/ui/toast";
+import { useRestoreBillPayment } from "@/features/bills/api/use-pay-bill";
 
 import { removeTransaction } from "./cache";
 import { transactionKeys } from "./keys";
@@ -18,7 +19,8 @@ import { useCreateTransaction } from "./use-create-transaction";
 
 /**
  * Deletes a transaction: the row disappears at once, and the toast offers
- * "Urungkan", which adds the same transaction again (with a new id).
+ * "Urungkan", which adds the same transaction again (with a new id). A bill's
+ * payment comes back by paying that month again, so it stays linked.
  */
 export function useDeleteTransaction() {
   const queryClient = useQueryClient();
@@ -26,6 +28,7 @@ export function useDeleteTransaction() {
   const restore = useCreateTransaction({
     successMessage: "Transaksi dikembalikan",
   });
+  const restorePayment = useRestoreBillPayment();
 
   const mutation = useMutation({
     mutationFn: deleteTransaction,
@@ -47,7 +50,11 @@ export function useDeleteTransaction() {
         action: removed
           ? {
               label: "Urungkan",
-              onClick: () => restore.mutate(toInput(removed)),
+              onClick: () => {
+                const { bill } = removed;
+                if (bill) restorePayment.mutate({ ...removed, bill });
+                else restore.mutate(toInput(removed));
+              },
             }
           : undefined,
       });

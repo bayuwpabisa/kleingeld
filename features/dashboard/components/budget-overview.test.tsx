@@ -159,6 +159,7 @@ describe("BudgetOverview with the server's data", () => {
           date: TODAY,
           note: null,
           category: TAGIHAN.category,
+          bill: null,
           createdAt: `${TODAY}T05:00:00.000Z`,
           updatedAt: `${TODAY}T05:00:00.000Z`,
         };

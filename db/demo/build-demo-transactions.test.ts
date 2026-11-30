@@ -95,6 +95,18 @@ describe("buildDemoTransactions", () => {
     expect(dates.at(-1)! <= "2027-01-01").toBe(true);
   });
 
+  it("leaves the bills to buildDemoBills", () => {
+    const notes = new Set(rows.map((r) => r.note));
+    for (const bill of [
+      "Sewa kos",
+      "Internet rumah",
+      "Token listrik",
+      "Paket data",
+    ]) {
+      expect(notes.has(bill)).toBe(false);
+    }
+  });
+
   it("throws when a category it needs is missing", () => {
     expect(() =>
       buildDemoTransactions({

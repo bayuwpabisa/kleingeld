@@ -47,6 +47,7 @@ function toDto(id: string, input: TransactionInput): TransactionDto {
       name: category?.name ?? "",
       icon: category?.icon ?? "tag",
     },
+    bill: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

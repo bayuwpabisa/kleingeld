@@ -1,0 +1,98 @@
+"use client";
+
+import { Plus } from "lucide-react";
+import { createContext, use, useState, type ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import { useResetOnHide } from "@/lib/use-reset-on-hide";
+import type { BillStatus } from "@/schemas/bill";
+
+/** Which bill form is open: none, a new bill, or one to change. */
+export type BillEditorState =
+  { mode: "closed" } | { mode: "create" } | { mode: "edit"; bill: BillStatus };
+
+type BillEditor = {
+  editor: BillEditorState;
+  /** The bill whose "Hapus tagihan ini?" is open, if any. */
+  deleting: BillStatus | null;
+  openCreate: () => void;
+  openEdit: (bill: BillStatus) => void;
+  close: () => void;
+  /** From the form: the form closes and the confirmation opens. */
+  requestDelete: (bill: BillStatus) => void;
+  closeDelete: () => void;
+  /** The bill whose "Tandai sudah dibayar?" is open, if any. */
+  paying: BillStatus | null;
+  openPay: (bill: BillStatus) => void;
+  closePay: () => void;
+  /**
+   * The id of the bill just paid, which gets the focus once the dialog has
+   * closed and the page shows the payment (useFocusAfterPayment), if any.
+   */
+  paid: string | null;
+  markPaid: (billId: string) => void;
+  clearPaid: () => void;
+};
+
+const BillEditorContext = createContext<BillEditor | null>(null);
+
+const CLOSED: BillEditorState = { mode: "closed" };
+
+/**
+ * The state of the bill dialogs (add, change, delete, pay), shared by the
+ * Bills page's header "Tambah tagihan" (prerendered) and the bills streamed
+ * in below it, which render the dialogs (BillDialogs). Plain React state, like the Budget page. A
+ * hidden page keeps its state (cacheComponents), so the dialogs close when
+ * the page is left and do not open again on coming back.
+ */
+export function BillEditorProvider({ children }: { children: ReactNode }) {
+  const [editor, setEditor] = useState<BillEditorState>(CLOSED);
+  const [deleting, setDeleting] = useState<BillStatus | null>(null);
+  const [paying, setPaying] = useState<BillStatus | null>(null);
+  const [paid, setPaid] = useState<string | null>(null);
+  useResetOnHide(() => {
+    setEditor(CLOSED);
+    setDeleting(null);
+    setPaying(null);
+    setPaid(null);
+  });
+
+  const value: BillEditor = {
+    editor,
+    deleting,
+    openCreate: () => setEditor({ mode: "create" }),
+    openEdit: (bill) => setEditor({ mode: "edit", bill }),
+    close: () => setEditor(CLOSED),
+    requestDelete: (bill) => {
+      setEditor(CLOSED);
+      setDeleting(bill);
+    },
+    closeDelete: () => setDeleting(null),
+    paying,
+    openPay: setPaying,
+    closePay: () => setPaying(null),
+    paid,
+    markPaid: setPaid,
+    clearPaid: () => setPaid(null),
+  };
+  return <BillEditorContext value={value}>{children}</BillEditorContext>;
+}
+
+export function useBillEditor() {
+  const editor = use(BillEditorContext);
+  if (!editor) {
+    throw new Error("useBillEditor needs a BillEditorProvider above it");
+  }
+  return editor;
+}
+
+/** "Tambah tagihan": in the page header at every width, and in the empty page. */
+export function CreateBillButton() {
+  const { openCreate } = useBillEditor();
+  return (
+    <Button onClick={openCreate}>
+      <Plus aria-hidden className="size-5" strokeWidth={1.75} />
+      Tambah tagihan
+    </Button>
+  );
+}

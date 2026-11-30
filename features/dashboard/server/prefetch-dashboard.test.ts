@@ -7,6 +7,7 @@ import {
   createTestDb,
   createTestUser,
   resetTestDb,
+  TEST_DB_TIMEOUT,
   type TestDb,
 } from "@/db/testing/test-db";
 import { transactionKeys } from "@/features/transactions/api/keys";
@@ -35,7 +36,7 @@ let db: TestDb;
 
 beforeAll(async () => {
   db = await createTestDb();
-});
+}, TEST_DB_TIMEOUT);
 
 afterAll(async () => {
   await db.close();
@@ -213,7 +214,7 @@ describe("when the database fails", () => {
   beforeAll(async () => {
     broken = await createTestDb();
     await broken.close();
-  });
+  }, TEST_DB_TIMEOUT);
 
   // Nothing is handed over, so the browser loads the data itself and shows
   // its own error state with "Coba lagi". No retries: the page must not wait.

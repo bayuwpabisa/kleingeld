@@ -35,6 +35,14 @@ export const amountField = z
 
 export const categoryIdField = z.uuid({ error: "Pilih kategori" });
 
+/** A calendar date without a time zone, "YYYY-MM-DD". */
+export const dateField = z.iso.date({
+  error: (issue) =>
+    issue.input === "" || issue.input === undefined
+      ? "Pilih tanggal"
+      : "Tanggal tidak valid",
+});
+
 const fields = {
   type: z.enum(TRANSACTION_TYPES, {
     error: "Pilih pemasukan atau pengeluaran",
@@ -42,13 +50,7 @@ const fields = {
   categoryId: categoryIdField,
   // The sign is in `type`, so the amount is always positive.
   amount: amountField,
-  // A calendar date without a time zone, "YYYY-MM-DD".
-  date: z.iso.date({
-    error: (issue) =>
-      issue.input === "" || issue.input === undefined
-        ? "Pilih tanggal"
-        : "Tanggal tidak valid",
-  }),
+  date: dateField,
   // A blank note is stored as null. A missing note stays missing, so an
   // update without `note` leaves the old note alone.
   note: z
@@ -210,6 +212,12 @@ export type TransactionDto = {
   date: string;
   note: string | null;
   category: { id: string; name: string; icon: string };
+  /**
+   * The bill month ("YYYY-MM") this transaction pays, with the bill's current
+   * name; null for any other transaction. Set only by
+   * POST /api/bills/[id]/payments (and again by POST /api/bills/restore).
+   */
+  bill: { id: string; period: string; name: string } | null;
   createdAt: string;
   updatedAt: string;
 };

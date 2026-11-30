@@ -1,6 +1,7 @@
 import type { InfiniteData } from "@tanstack/react-query";
 import { act, waitFor } from "@testing-library/react";
 
+import { billKeys } from "@/features/bills/api/keys";
 import { budgetKeys } from "@/features/budgets/api/keys";
 import { categoryKeys } from "@/features/categories/api/use-categories";
 import { ApiError, apiFetch } from "@/lib/api/client";
@@ -38,6 +39,7 @@ const existing: TransactionDto = {
   date: "2026-11-01",
   note: "Makan siang",
   category: { id: MAKAN, name: "Makan", icon: "utensils" },
+  bill: null,
   createdAt: "2026-11-01T05:00:00.000Z",
   updatedAt: "2026-11-01T05:00:00.000Z",
 };
@@ -230,21 +232,142 @@ describe("useDeleteTransaction", () => {
   });
 });
 
-describe("budgets", () => {
-  // A budget's spending comes from the transactions, so every change must
-  // refetch the budgets too (Budget page and dashboard card).
+describe("linked to a bill", () => {
+  // Deleting a bill's payment leaves that month unpaid. Urungkan pays the
+  // same month again, so the transaction comes back linked to the bill.
+  const BILL_ID = "0b6e5f00-0000-4000-8000-0000000000b1";
+  const linked: TransactionDto = {
+    ...existing,
+    amount: 330_000,
+    date: "2026-11-05",
+    note: "Internet rumah",
+    bill: { id: BILL_ID, period: "2026-11", name: "Internet rumah" },
+  };
+  const paymentsPath = `/api/bills/${BILL_ID}/payments`;
+  const samePayment = {
+    method: "POST",
+    body: JSON.stringify({
+      period: "2026-11",
+      date: "2026-11-05",
+      amount: 330_000,
+    }),
+  };
+
+  async function deleteLinked() {
+    fetchApi.mockResolvedValueOnce(undefined);
+    const utils = setup(() => useDeleteTransaction());
+    utils.queryClient.setQueryData(listKey, { ...firstPage, data: [linked] });
+    act(() => utils.result.current.mutate(linked.id));
+    await waitFor(() =>
+      expect(utils.toast()?.message).toBe("Transaksi dihapus"),
+    );
+    const undo = () =>
+      act(() => {
+        utils.store.dispatch(runToastAction(utils.toast()?.id ?? ""));
+      });
+    return { ...utils, undo };
+  }
+
+  it("undoes by paying the same month of the bill again", async () => {
+    const { toast, undo } = await deleteLinked();
+
+    fetchApi.mockResolvedValueOnce({ ...linked, id: "again" });
+    undo();
+
+    await waitFor(() =>
+      expect(toast()?.message).toBe("Transaksi dikembalikan"),
+    );
+    expect(fetchApi).toHaveBeenLastCalledWith(paymentsPath, samePayment);
+    expect(fetchApi).not.toHaveBeenCalledWith(
+      "/api/transactions",
+      expect.anything(),
+    );
+  });
+
+  it("says which month cannot be paid again when it is not the next one", async () => {
+    const { toast, undo } = await deleteLinked();
+
+    fetchApi.mockRejectedValueOnce(
+      new ApiError({
+        status: 409,
+        code: "conflict",
+        message: "Periode ini sudah dibayar atau bukan giliran berikutnya",
+        fieldErrors: {
+          period: ["Periode ini sudah dibayar atau bukan giliran berikutnya"],
+        },
+      }),
+    );
+    undo();
+
+    await waitFor(() =>
+      expect(toast()?.message).toBe(
+        "Transaksi gagal disimpan. Internet rumah November 2026 bukan tagihan berikutnya yang harus dibayar. Cek halaman Tagihan.",
+      ),
+    );
+    expect(toast()?.actionLabel).toBeUndefined();
+  });
+
+  it("says the bill is gone when it was deleted meanwhile", async () => {
+    const { toast, undo } = await deleteLinked();
+
+    fetchApi.mockRejectedValueOnce(
+      new ApiError({
+        status: 404,
+        code: "not_found",
+        message: "Data tidak ditemukan",
+      }),
+    );
+    undo();
+
+    await waitFor(() =>
+      expect(toast()?.message).toBe(
+        "Transaksi gagal disimpan. Tagihan Internet rumah sudah dihapus.",
+      ),
+    );
+    expect(toast()?.actionLabel).toBeUndefined();
+  });
+
+  it("offers to try the undo again after a network failure", async () => {
+    const { toast, undo } = await deleteLinked();
+
+    fetchApi.mockRejectedValueOnce(serverError());
+    undo();
+    await waitFor(() =>
+      expect(toast()?.message).toBe(
+        "Transaksi gagal disimpan. Periksa koneksi lalu coba lagi.",
+      ),
+    );
+
+    fetchApi.mockResolvedValueOnce({ ...linked, id: "again" });
+    undo();
+    await waitFor(() =>
+      expect(toast()?.message).toBe("Transaksi dikembalikan"),
+    );
+    expect(fetchApi).toHaveBeenLastCalledWith(paymentsPath, samePayment);
+  });
+});
+
+describe("budgets and bills", () => {
+  // A budget's spending comes from the transactions, and a bill's months are
+  // paid by them, so every change must refetch both too (their pages and the
+  // dashboard cards).
   const budgetKey = budgetKeys.month("2026-11");
+  const billKey = billKeys.list("2026-11-29");
 
   function setupWithBudgets<Result>(hook: () => Result) {
     fetchApi.mockResolvedValueOnce({ ...existing, id: "saved" });
     const utils = setup(hook);
     utils.queryClient.setQueryData(budgetKey, []);
+    utils.queryClient.setQueryData(billKey, []);
     const refetched = () =>
-      waitFor(() =>
+      waitFor(() => {
         expect(utils.queryClient.getQueryState(budgetKey)?.isInvalidated).toBe(
           true,
-        ),
-      );
+        );
+        expect(utils.queryClient.getQueryState(billKey)?.isInvalidated).toBe(
+          true,
+        );
+      });
     return { ...utils, refetched };
   }
 

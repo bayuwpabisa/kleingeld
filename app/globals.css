@@ -183,6 +183,17 @@ body {
   --bottom-nav-space: calc(4rem + env(safe-area-inset-bottom));
 }
 
+/* Below lg the sticky header (56px) and the bottom nav cover the page's top
+ * and bottom edge. Scrolling a focused element into view (Tab, focus())
+ * keeps it clear of both, so focus is never hidden behind them (WCAG 2.4.11;
+ * measured: a name focused at y 815-839 sat under the nav from y 779). */
+@media (width < 64rem) {
+  :root:has([data-bottom-nav]) {
+    scroll-padding-top: 3.5rem;
+    scroll-padding-bottom: var(--bottom-nav-space);
+  }
+}
+
 /* The page behind an open modal dialog does not scroll. */
 html:has(dialog[open]:modal) {
   overflow: hidden;

@@ -7,12 +7,14 @@ import {
   index,
   pgEnum,
   pgTable,
+  smallint,
   text,
   timestamp,
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { BILL_KINDS } from "../schemas/bill";
 import { TRANSACTION_TYPES } from "../schemas/transaction";
 
 // Column names are camelCase here and snake_case in Postgres
@@ -28,6 +30,10 @@ const timestamps = {
 
 // The values live in schemas/ so the browser can use them without Drizzle.
 export const transactionType = pgEnum("transaction_type", TRANSACTION_TYPES);
+export const billKind = pgEnum("bill_kind", BILL_KINDS);
+
+// "YYYY-MM", the month a bill payment is for.
+const MONTH_PATTERN = "^[0-9]{4}-(0[1-9]|1[0-2])$";
 
 // Core user fields of Better Auth, so its Drizzle adapter (usePlural) can use
 // this table as is.
@@ -114,6 +120,53 @@ export const categories = pgTable(
   ],
 );
 
+// A bill due every month, or an installment with a fixed number of payments.
+// Nothing is paid automatically: marking a month paid creates a transaction
+// that points back here (`transactions.billId` + `billPeriod`). The data
+// access makes sure the category is the user's own and an expense category.
+export const bills = pgTable(
+  "bills",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // RESTRICT, like transactions: a payment needs the bill's category.
+    categoryId: uuid()
+      .notNull()
+      .references(() => categories.id, { onDelete: "restrict" }),
+    kind: billKind().notNull(),
+    name: text().notNull(),
+    // Whole rupiah per month, always positive.
+    amount: bigint({ mode: "number" }).notNull(),
+    // Day of the month; in a shorter month the last day.
+    dueDay: smallint().notNull(),
+    // The first month ("YYYY-MM") the bill is due.
+    firstPeriod: text().notNull(),
+    // Installments only: how many in all, and how many were paid before the
+    // bill was added here.
+    totalInstallments: smallint(),
+    paidBefore: smallint().notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [
+    check("bills_amount_positive", sql`${t.amount} > 0`),
+    check("bills_due_day_range", sql`${t.dueDay} between 1 and 31`),
+    check(
+      "bills_first_period_format",
+      sql`${t.firstPeriod} ~ ${sql.raw(`'${MONTH_PATTERN}'`)}`,
+    ),
+    check(
+      "bills_installments",
+      sql`(${t.kind} = 'monthly' and ${t.totalInstallments} is null and ${t.paidBefore} = 0)
+        or (${t.kind} = 'installment' and ${t.totalInstallments} is not null
+          and ${t.totalInstallments} >= 2
+          and ${t.paidBefore} >= 0 and ${t.paidBefore} < ${t.totalInstallments})`,
+    ),
+    index("bills_user_id_idx").on(t.userId),
+  ],
+);
+
 export const transactions = pgTable(
   "transactions",
   {
@@ -131,10 +184,24 @@ export const transactions = pgTable(
     // Calendar date without a time zone, as "YYYY-MM-DD".
     date: date({ mode: "string" }).notNull(),
     note: text(),
+    // Set when the transaction pays a bill: which bill, for which month
+    // ("YYYY-MM"). Deleting the transaction makes that month unpaid again.
+    // A bill that still has payments cannot be deleted; the data access
+    // clears these two columns first.
+    billId: uuid().references(() => bills.id),
+    billPeriod: text(),
     ...timestamps,
   },
   (t) => [
     check("transactions_amount_positive", sql`${t.amount} > 0`),
+    check(
+      "transactions_bill_link",
+      sql`(${t.billId} is null and ${t.billPeriod} is null)
+        or (${t.billId} is not null and ${t.billPeriod} is not null
+          and ${t.billPeriod} ~ ${sql.raw(`'${MONTH_PATTERN}'`)})`,
+    ),
+    // One payment per month of a bill. Also the index for a bill's payments.
+    unique("transactions_bill_period_unique").on(t.billId, t.billPeriod),
     index("transactions_user_date_idx").on(t.userId, t.date),
     index("transactions_user_category_date_idx").on(
       t.userId,
@@ -175,6 +242,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   categories: many(categories),
   transactions: many(transactions),
   budgets: many(budgets),
+  bills: many(bills),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({
@@ -189,6 +257,7 @@ export const categoriesRelations = relations(categories, ({ one, many }) => ({
   user: one(users, { fields: [categories.userId], references: [users.id] }),
   transactions: many(transactions),
   budgets: many(budgets),
+  bills: many(bills),
 }));
 
 export const transactionsRelations = relations(transactions, ({ one }) => ({
@@ -197,6 +266,16 @@ export const transactionsRelations = relations(transactions, ({ one }) => ({
     fields: [transactions.categoryId],
     references: [categories.id],
   }),
+  bill: one(bills, { fields: [transactions.billId], references: [bills.id] }),
+}));
+
+export const billsRelations = relations(bills, ({ one, many }) => ({
+  user: one(users, { fields: [bills.userId], references: [users.id] }),
+  category: one(categories, {
+    fields: [bills.categoryId],
+    references: [categories.id],
+  }),
+  payments: many(transactions),
 }));
 
 export const budgetsRelations = relations(budgets, ({ one }) => ({
@@ -214,4 +293,6 @@ export type Transaction = typeof transactions.$inferSelect;
 export type NewTransaction = typeof transactions.$inferInsert;
 export type Budget = typeof budgets.$inferSelect;
 export type NewBudget = typeof budgets.$inferInsert;
+export type Bill = typeof bills.$inferSelect;
+export type NewBill = typeof bills.$inferInsert;
 export type TransactionType = (typeof transactionType.enumValues)[number];

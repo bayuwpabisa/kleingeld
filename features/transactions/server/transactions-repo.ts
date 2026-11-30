@@ -13,7 +13,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 
-import { categories, transactions } from "@/db/schema";
+import { bills, categories, transactions } from "@/db/schema";
 import type { AppDb, DbExecutor } from "@/db/types";
 import type {
   CategoryTotal,
@@ -47,6 +47,10 @@ const dtoColumns = {
   amount: transactions.amount,
   date: transactions.date,
   note: transactions.note,
+  billId: transactions.billId,
+  billPeriod: transactions.billPeriod,
+  // From a left join, so null without a bill.
+  billName: bills.name,
   createdAt: transactions.createdAt,
   updatedAt: transactions.updatedAt,
   category: {
@@ -56,15 +60,30 @@ const dtoColumns = {
   },
 };
 
-// What Drizzle returns for dtoColumns: the DTO, but with Date timestamps.
-type DtoRow = Omit<TransactionDto, "createdAt" | "updatedAt"> & {
+// What Drizzle returns for dtoColumns: the DTO, but with Date timestamps and
+// the bill link as three columns.
+type DtoRow = Omit<TransactionDto, "bill" | "createdAt" | "updatedAt"> & {
+  billId: string | null;
+  billPeriod: string | null;
+  billName: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
 
-function toDto(row: DtoRow): TransactionDto {
+function toDto({
+  billId,
+  billPeriod,
+  billName,
+  ...row
+}: DtoRow): TransactionDto {
   return {
     ...row,
+    // A check constraint keeps the link columns both set or both null, and
+    // the foreign key keeps the bill there while it is set.
+    bill:
+      billId && billPeriod && billName !== null
+        ? { id: billId, period: billPeriod, name: billName }
+        : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -77,7 +96,8 @@ function selectDtos(db: DbExecutor) {
   return db
     .select(dtoColumns)
     .from(transactions)
-    .innerJoin(categories, eq(categories.id, transactions.categoryId));
+    .innerJoin(categories, eq(categories.id, transactions.categoryId))
+    .leftJoin(bills, eq(bills.id, transactions.billId));
 }
 
 async function findOwned(db: DbExecutor, userId: string, id: string) {
@@ -271,7 +291,8 @@ export function totalsByCategory(
     .orderBy(desc(total), asc(categories.name));
 }
 
-export function getTransaction(db: AppDb, userId: string, id: string) {
+/** Also inside a transaction, e.g. to read back a bill payment. */
+export function getTransaction(db: DbExecutor, userId: string, id: string) {
   return findOwned(db, userId, id);
 }
 

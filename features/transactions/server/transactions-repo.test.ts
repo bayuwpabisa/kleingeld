@@ -8,6 +8,7 @@ import {
   createTestDb,
   createTestUser,
   resetTestDb,
+  TEST_DB_TIMEOUT,
   type TestDb,
 } from "@/db/testing/test-db";
 import type {
@@ -36,7 +37,7 @@ let db: TestDb;
 
 beforeAll(async () => {
   db = await createTestDb();
-});
+}, TEST_DB_TIMEOUT);
 
 afterAll(async () => {
   await db.close();
@@ -97,6 +98,7 @@ describe("createTransaction", () => {
         name: "Makan",
         icon: "utensils",
       },
+      bill: null,
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
     });
