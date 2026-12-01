@@ -2,7 +2,7 @@
 
 Dikerjakan mulai 1 Des (jadwal bergeser; task dikerjakan berurutan).
 
-**Status 1 Des:** P0 selesai di branch `feature/performance` (dari develop `03e41fb`, belum dipush); berikutnya P1.
+**Status 1 Des:** branch `feature/performance` (dari develop `03e41fb`, belum dipush): P0 `874a21c`, P1 (commit `chore(deps): add lighthouse ci`); berikutnya P2.
 
 **Tujuan:** keenam halaman (`/`, `/login`, `/dashboard`, `/transactions`, `/budgets`, `/bills`) mendapat skor Performance **≥ 90 di Lighthouse mobile** pada `next start` lokal, dan setiap PR dijaga oleh gerbang Lighthouse di CI untuk halaman publik.
 
@@ -19,7 +19,7 @@ Sebelum task ini: PR #26 (tagihan) di-squash ke `develop` (`03e41fb`, 30 Nov). K
 - **Recharts diimpor statis** di `features/dashboard/components/monthly-trend-chart.tsx` dan `category-breakdown-chart.tsx` (dipakai `monthly-trend.tsx` dan `category-breakdown.tsx`). Grafik di-render di server (G4: ukuran lewat `className`).
 - **Caching**: `next.config.ts` memakai `cacheComponents` + `partialPrefetching`; `revalidate` tidak berlaku di mode ini. Halaman app per user (◐, shell statis + data di-stream), landing dan login statis. TanStack: `staleTime` 30 detik (`lib/query-client.ts`), kategori 5 menit (`features/categories/api/use-categories.ts`).
 - **Bundle analyzer**: `npx next analyze --output --snapshot <nama>` dan `next analyze export` (docs `node_modules/next/dist/docs/01-app/02-guides/package-bundling.md`).
-- Chrome tidak terpasang; yang ada Edge (`C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe`) dan Chrome bawaan agent-browser. Lighthouse memakai `CHROME_PATH`.
+- Chrome 158 terpasang di `C:\Program Files (x86)\Google\Chrome\Application\chrome.exe` (dari `agent-browser doctor`; Koreksi P1-2: awalnya saya tulis "tidak terpasang"). Healthcheck LHCI menemukannya sendiri; `CHROME_PATH` hanya perlu kalau Chrome tidak terpasang.
 - CI (`.github/workflows/ci.yml`): satu job `ci` (check wajib di ruleset) dengan lint, typecheck, test, format, build (env dummy). Di CI tidak ada database.
 
 Keputusan user (1 Des):
@@ -45,7 +45,7 @@ Keputusan saya (bisa dikoreksi user):
 - Bahasa: dokumen Indonesia, README Inggris; teks UI Indonesia.
 
 ## Review Focus
-1. **Cookie gagal → Lighthouse mengukur `/login`.** Tanpa sesi, `proxy.ts` mengalihkan `/dashboard` ke `/login?next=`, dan skornya hijau palsu. Harapan: script berhenti dengan exit ≠ 0 dan menyebut URL yang dialihkan. Dijaga di P1 oleh `wrongFinalUrls` (test) dan cek `GET /dashboard` → 200 sebelum Lighthouse jalan.
+1. **Cookie gagal → Lighthouse mengukur `/login`.** Tanpa sesi, `proxy.ts` mengalihkan `/dashboard` ke `/login?next=`, dan skornya hijau palsu. Harapan: script berhenti dengan exit ≠ 0 dan menyebut URL yang dialihkan. Dijaga di P1 oleh `wrongFinalUrls` (test) dan cek `GET /api/auth/get-session` dengan cookie itu sebelum Lighthouse jalan (bukan `GET /dashboard`, lihat P1-1).
 2. **Mengukur server atau build yang salah.** Kalau port 3100 sudah dipakai (server lama), angka berasal dari versi lama. Harapan: script menolak jalan dan menyebut portnya. Dicek di P1 (verifikasi manual dengan server sengaja dinyalakan dulu).
 3. **Dynamic import grafik menggeser layout atau mematikan alternatif aksesibel.** Placeholder harus setinggi `CHART_CONTENT_HEIGHT`, figcaption ringkasan dan "Lihat tabel" tetap ada sebelum chunk Recharts tiba. Harapan: CLS tetap ≤ 0,1 dan tabel bisa dibuka sebelum grafik muncul. Test di P3a (hanya jika dynamic import dipakai).
 4. **Masuk demo ditolak (403/429).** Origin salah atau rate limit 5/menit. Harapan: script menampilkan status dan isi error, tidak lanjut mengukur. Dicek di P1.
@@ -58,7 +58,7 @@ Keputusan saya (bisa dikoreksi user):
 - `scripts/lighthouse-checks.ts` (murni, diuji Jest):
   - `sessionCookieFrom(setCookie: string[]): string | null`: mengambil cookie `better-auth.session_token` (juga dengan prefix `__Secure-`) sebagai `"nama=nilai"`, tanpa atribut.
   - `wrongFinalUrls(results: { requestedUrl: string; finalUrl: string }[]): string[]`: URL yang berakhir di tempat lain (bandingkan `pathname`, abaikan query `next`).
-- `scripts/lighthouse.ts` (`tsx`): (1) tolak kalau `http://localhost:3100` sudah menjawab; (2) spawn `node node_modules/next/dist/bin/next start -p 3100` dengan `BETTER_AUTH_URL=http://localhost:3100`; tunggu `/` menjawab 200 (batas 120 detik); (3) dengan `--app`: `POST /api/auth/sign-in/demo` dengan header `Origin: http://localhost:3100`, cookie dari `sessionCookieFrom`, lalu `GET /dashboard` dengan cookie itu harus 200 (`redirect: "manual"`); (4) jalankan CLI LHCI lewat `node` (path diambil dari field `bin` di `node_modules/@lhci/cli/package.json`, dibaca saat P1, bukan ditebak) dengan `autorun --config=./lighthouserc.cjs` dengan `LHCI_PAGES` dan `LHCI_COOKIE`; (5) baca `.lighthouseci/*.json` (field `requestedUrl` dan `finalDisplayedUrl` dari LHR), gagal kalau `wrongFinalUrls` tidak kosong; (6) matikan server di `finally` (Windows: `taskkill /PID <pid> /T /F`, lainnya `kill`). Exit code = gabungan LHCI dan cek URL.
+- `scripts/lighthouse.ts` (`tsx`): (1) tolak kalau `http://localhost:3100` sudah menjawab; (2) spawn `node node_modules/next/dist/bin/next start -p 3100` dengan `BETTER_AUTH_URL=http://localhost:3100`; tunggu `/` menjawab 200 (batas 120 detik); (3) dengan `--app`: `POST /api/auth/sign-in/demo` dengan header `Origin: http://localhost:3100`, cookie dari `sessionCookieFrom`, lalu `GET /api/auth/get-session` dengan cookie itu harus mengembalikan objek dengan `user` (P1-1); (4) jalankan CLI LHCI lewat `node` (path diambil dari field `bin` di `node_modules/@lhci/cli/package.json`, dibaca saat P1, bukan ditebak) dengan `autorun --config=./lighthouserc.cjs` dengan `LHCI_PAGES` dan `LHCI_COOKIE`; (5) baca `.lighthouseci/*.json` (field `requestedUrl` dan `finalDisplayedUrl` dari LHR), gagal kalau `wrongFinalUrls` tidak kosong; (6) matikan server di `finally` (Windows: `taskkill /PID <pid> /T /F`, lainnya `kill`). Exit code = gabungan LHCI dan cek URL.
 - `package.json`: `"lighthouse": "tsx scripts/lighthouse.ts"`, `"lighthouse:app": "tsx scripts/lighthouse.ts --app"`. Keduanya butuh `npm run build` sebelumnya.
 - `.gitignore`: `.lighthouseci/`.
 
@@ -76,13 +76,21 @@ Keputusan saya (bisa dikoreksi user):
 Setiap langkah: berhenti sesudahnya dan tunggu "lanjut" dari user.
 
 - [x] P0. Branch `feature/performance` + plan ini + catatan di bawah T9 `docs/plans/2026-11-19-bills.md`: "Dipush 2026-11-30 (`0b1a14e`), PR #26 → develop `03e41fb`". Commit `docs: plan the performance task`
-- [ ] P1. Tooling Lighthouse. Commit `chore(deps): add lighthouse ci`
+- [x] P1. Tooling Lighthouse. Commit `chore(deps): add lighthouse ci`
+  - **Hasil (1 Des):** `@lhci/cli` 0.16.1 (Lighthouse 13.6.0); `package-lock.json` 1.271 `resolved`, semuanya `registry.npmjs.org`; `npm audit` sebelum dan sesudah sama: 28 moderate, 0 high/critical, tidak ada dari `@lhci`/`lighthouse`. Path CLI dari `bin` = `./src/cli.js`.
+  - Test merah dulu (modul `./lighthouse-checks` belum ada), lalu 5 test hijau. Mutation check: `wrongFinalUrls` selalu `[]` → 1 dari 5 merah (satu-satunya test yang mengharapkan daftar tidak kosong, "reports a page that was sent to the login page"); file dipulihkan dari salinan scratchpad (hash `9bc2fac` sama).
+  - `npm run build` (`.env.local`) exit 0. `/` ○ (statis); catatan untuk P2: `/login` ◐ (bukan ○).
+  - `npm run lighthouse` exit 0: `/` Performance 98–99, `/login` 97–99; Accessibility/Best Practices/SEO 100; satu run `/login` TBT 200 ms (tepat di budget). `interaction-to-next-paint` selalu "warning auditRan 0": audit itu tidak jalan di mode navigasi, jadi peringatannya muncul di setiap run (dibiarkan sesuai skill, dicatat).
+  - `npm run lighthouse:app`: 4 halaman × 3 run diukur di URL-nya sendiri (`finalDisplayedUrl` sama), exit 1 karena assertion gagal = baseline kasar (Performance 71–97, LCP sampai 4,4 dtk, TBT 208–664 ms). Angka resmi baseline diambil di P2.
+  - Review Focus 1: cookie dirusak sementara → versi pertama lolos cek awal dan baru tertangkap `wrongFinalUrls` sesudah Lighthouse jalan (P1-1); sesudah perbaikan → "The demo session cookie does not give a session", exit 1, tanpa menjalankan Lighthouse. Review Focus 2: port 3100 diisi server sementara → "Port 3100 is already in use…", exit 1. Review Focus 4: Origin salah ternyata **tetap diterima** (request tanpa cookie tidak dicek Origin-nya oleh Better Auth; Lighthouse jalan penuh); jalur error dicek dengan URL sign-in yang salah → "Demo sign-in failed: 404", exit 1. Review Focus 5: `prettier --check .` exit 0 dengan `.lighthouseci/` berisi laporan, `git status` tidak menampilkannya; port 3100 kosong (`netstat`) sesudah setiap run. Semua mutasi dipulihkan dari salinan scratchpad (hash `74ef3a5`, grep sisa mutasi 0).
+  - Cek: typegen, tsc, eslint `--max-warnings=0`, prettier, full jest semua exit 0; 109 suite / 1127 test (1122 + 5), 0 baris `console.error`.
+  - Data demo Neon dev di-seed ulang oleh setiap `lighthouse:app` (5 kali hari ini).
   - `npm i -D @lhci/cli`; cek `package-lock.json` hanya `registry.npmjs.org`; `npm audit` sebelum/sesudah dicatat.
   - Test dulu (merah, modul belum ada) `scripts/lighthouse-checks.test.ts` (`@jest-environment node`; `jest.config.mjs` tidak mengatur `testMatch`, jadi pola bawaan Jest sudah mencakup `scripts/`):
     - `sessionCookieFrom` → `"better-auth.session_token=abc.def"` dari `["better-auth.session_data=x; Path=/", "better-auth.session_token=abc.def; Path=/; HttpOnly; SameSite=Lax"]`; prefix `__Secure-` ikut; tanpa cookie sesi → `null`; array kosong → `null`.
     - `wrongFinalUrls` → `[]` untuk `/dashboard` → `/dashboard`; `["http://localhost:3100/dashboard"]` untuk `/dashboard` → `/login?next=%2Fdashboard`; query di URL akhir yang sama path-nya tidak dianggap salah.
   - Implementasi `lighthouse-checks.ts`, `lighthouse.ts`, `lighthouserc.cjs`, script npm, `.gitignore`. Mutation check: `wrongFinalUrls` selalu `[]` → test redirect merah.
-  - Verifikasi: `npm run build` (env `.env.local`), `CHROME_PATH=<Chrome agent-browser>` `npm run lighthouse` → 2 URL × 3 run, exit sesuai assertion; `npm run lighthouse:app` → 4 URL, `finalDisplayedUrl` = URL yang diminta. Review Focus 1: jalankan `--app` dengan cookie sengaja dirusak (variabel debug sementara di scratchpad, bukan di kode) → exit ≠ 0 dengan URL `/login`. Review Focus 2: nyalakan `next start -p 3100` dulu → script menolak. Review Focus 5: `npm run format:check` exit 0 sesudah run; port 3100 kosong sesudah script selesai (`netstat`). Lint, typecheck, full jest.
+  - Verifikasi: `npm run build` (env `.env.local`), `npm run lighthouse` → 2 URL × 3 run, exit sesuai assertion; `npm run lighthouse:app` → 4 URL, `finalDisplayedUrl` = URL yang diminta. Review Focus 1: jalankan `--app` dengan cookie sengaja dirusak (variabel debug sementara di scratchpad, bukan di kode) → exit ≠ 0 dengan URL `/login`. Review Focus 2: nyalakan `next start -p 3100` dulu → script menolak. Review Focus 5: `npm run format:check` exit 0 sesudah run; port 3100 kosong sesudah script selesai (`netstat`). Lint, typecheck, full jest.
 - [ ] P2. Baseline. Commit `docs: record the performance baseline`
   - Tanpa perubahan kode. Tabel 6 halaman (lihat Ukur), audit yang gagal per halaman, ringkasan `next analyze` (JS klien per route, 10 modul terbesar `/dashboard`, porsi `recharts`), header caching, elemen LCP. Mesin sama, tanpa proses berat lain. Dari tabel ini ditentukan sub-langkah P3 (ditulis di plan sebelum mulai P3, user memilih jika ada beberapa jalan).
 - [ ] P3a. Recharts (hanya jika aturan di Rancangan terpenuhi). Commit `perf(dashboard): load the charts on demand`
@@ -108,4 +116,6 @@ Setiap langkah: berhenti sesudahnya dan tunggu "lanjut" dari user.
 - CI: job `ci` hijau dengan langkah Lighthouse, artifact `lighthouse-reports` terunggah.
 
 ## Catatan perbaikan
-(belum ada)
+- **P1-1 (cek cookie yang tidak membuktikan apa-apa).** Rancangan awal memeriksa cookie demo dengan `GET /dashboard` → 200. Mutation check (cookie `bogus`) menunjukkan cek itu lolos: `proxy.ts` hanya memeriksa cookie *ada*, dan halaman ◐ menjawab 200 dengan shell statis sebelum stream mengalihkan ke `/login`. Untung `wrongFinalUrls` menangkapnya sesudah Lighthouse jalan. Diperbaiki: cek memakai `GET /api/auth/get-session` (harus ada `user`); mutasi yang sama sekarang berhenti sebelum Lighthouse. Pelajaran: status HTTP halaman PPR bukan bukti sesi.
+- **P1-2 (klaim Chrome salah).** Di plan saya tulis "Chrome tidak terpasang" setelah hanya mengecek `C:\Program Files\Google\...`. `agent-browser doctor` menunjukkan Chrome 158 di `C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`, dan healthcheck LHCI menemukannya sendiri. Plan dikoreksi di tempat (Context, langkah P1).
+- **P1-3 (komentar salah di script).** Komentar `BETTER_AUTH_URL` menyebut Better Auth menolak sign-in dari Origin lain; percobaan Review Focus 4 membuktikan request tanpa cookie diterima. Komentar diganti dengan keadaan yang benar (403 hanya untuk browser yang sudah punya cookie, gotcha T9-3).
