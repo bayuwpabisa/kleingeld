@@ -4,7 +4,7 @@ import {
   onlineManager,
   QueryClient,
 } from "@tanstack/react-query";
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 
@@ -90,7 +90,7 @@ afterEach(() => {
 });
 
 describe("MonthlyTrend with the server's data", () => {
-  it("shows the chart with its summary and legend at once, without asking the API", () => {
+  it("shows the chart with its summary and legend at once, without asking the API", async () => {
     renderHydrated(MONTHS);
 
     const figure = within(section()).getByRole("figure", { name: SUMMARY });
@@ -101,6 +101,11 @@ describe("MonthlyTrend with the server's data", () => {
     expect(toggle()).not.toHaveAttribute("aria-pressed");
     expect(section()).toHaveAttribute("aria-busy", "false");
     expect(fetchApi).not.toHaveBeenCalled();
+    // The bars' code loads after the card (monthly-trend-loading.test);
+    // jsdom draws no bars, so the chart's wrapper is what arrives.
+    await waitFor(() =>
+      expect(figure.querySelector(".recharts-wrapper")).not.toBeNull(),
+    );
   });
 
   it("swaps the chart for a table and back, keeping focus on the button", async () => {

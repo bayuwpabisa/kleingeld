@@ -16,16 +16,19 @@ import type { KeyboardEvent } from "react";
 
 import { Money } from "@/components/ui/money";
 
-import { fitLabel, type CategoryRow } from "../category-chart-data";
+import {
+  CATEGORY_ROW_HEIGHT,
+  fitLabel,
+  type CategoryRow,
+} from "../category-chart-data";
 
 // The Recharts part of "Pengeluaran per kategori", in its own file so the
-// page can load it later (dynamic import, task 20 Nov). Ranked horizontal
-// bars in one color (DESIGN.md, Grafik): the name above each bar, its short
-// amount at the end. Sized by a class, not `style`, for the reason in
-// monthly-trend-chart.tsx.
+// card loads it later (next/dynamic in category-breakdown.tsx; nothing else
+// may import from this file, or Recharts is back in the first load). Ranked
+// horizontal bars in one color (DESIGN.md, Grafik): the name above each bar,
+// its short amount at the end. Sized by a class, not `style`, for the reason
+// in monthly-trend-chart.tsx.
 
-/** Height of one category: its name and its bar. Six fit the card. */
-export const CATEGORY_ROW_HEIGHT = 47;
 const TOP_MARGIN = 4;
 const BAR_SIZE = 14;
 /** From the name's baseline down to its bar. */

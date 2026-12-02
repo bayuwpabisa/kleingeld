@@ -1,6 +1,7 @@
 "use client";
 
 import { ChartBarDecreasing, WifiOff } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useId, useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/ui/empty-state";
@@ -12,6 +13,7 @@ import { monthLabel } from "@/features/transactions/periods";
 import { cn } from "@/lib/cn";
 
 import {
+  CATEGORY_ROW_HEIGHT,
   categoryRows,
   categorySummary,
   type CategoryRow,
@@ -21,13 +23,26 @@ import { rankCategories } from "../rank-categories";
 import {
   CHART_CONTENT_HEIGHT,
   ChartCard,
+  ChartLoading,
   ChartTable,
   type ChartView,
 } from "./chart-card";
-import {
-  CATEGORY_ROW_HEIGHT,
-  CategoryBreakdownChart,
-} from "./category-breakdown-chart";
+
+// The bars load after the card, like the trend's (monthly-trend.tsx); the
+// caption and the table do not wait for them.
+const CategoryBreakdownChart = dynamic(
+  () =>
+    import("./category-breakdown-chart").then(
+      (mod) => mod.CategoryBreakdownChart,
+    ),
+  {
+    loading: () => (
+      <ChartLoading>
+        <CategorySkeleton />
+      </ChartLoading>
+    ),
+  },
+);
 
 const HEADING_ID = "pengeluaran-per-kategori";
 const TITLE = "Pengeluaran per kategori";

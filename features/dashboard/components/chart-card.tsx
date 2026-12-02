@@ -91,6 +91,20 @@ export function ChartCard({
 }
 
 /**
+ * Holds the chart's place while its code (Recharts) loads: `children` is a
+ * skeleton shaped like the chart. It fills the content box, whose height is
+ * fixed, so nothing moves when the chart arrives. The figure's caption is
+ * already there, so screen readers lose nothing.
+ */
+export function ChartLoading({ children }: { children: ReactNode }) {
+  return (
+    <div aria-hidden="true" data-testid="chart-loading" className="h-full">
+      {children}
+    </div>
+  );
+}
+
+/**
  * A chart's numbers as a table ("Lihat tabel"), named by its
  * caption. The rows fit a 320px phone; only very long amounts scroll
  * sideways. A scrolling box takes focus, so the arrow keys can move it
