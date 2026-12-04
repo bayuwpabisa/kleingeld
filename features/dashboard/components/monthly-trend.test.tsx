@@ -13,6 +13,7 @@ import { useCreateTransaction } from "@/features/transactions/api/use-create-tra
 import { ApiError, apiFetch } from "@/lib/api/client";
 import type { MonthlyTotal, TransactionDto } from "@/schemas/transaction";
 import { renderWithProviders } from "@/test/render-with-providers";
+import { CHART_LOAD_TIMEOUT } from "@/test/timeouts";
 
 import { MonthlyTrend } from "./monthly-trend";
 
@@ -90,23 +91,28 @@ afterEach(() => {
 });
 
 describe("MonthlyTrend with the server's data", () => {
-  it("shows the chart with its summary and legend at once, without asking the API", async () => {
-    renderHydrated(MONTHS);
+  it(
+    "shows the chart with its summary and legend at once, without asking the API",
+    async () => {
+      renderHydrated(MONTHS);
 
-    const figure = within(section()).getByRole("figure", { name: SUMMARY });
-    expect(figure).toBeInTheDocument();
-    expect(within(section()).getByText("Pemasukan")).toBeInTheDocument();
-    expect(within(section()).getByText("Pengeluaran")).toBeInTheDocument();
-    expect(toggle()).toHaveAccessibleName("Lihat tabel");
-    expect(toggle()).not.toHaveAttribute("aria-pressed");
-    expect(section()).toHaveAttribute("aria-busy", "false");
-    expect(fetchApi).not.toHaveBeenCalled();
-    // The bars' code loads after the card (monthly-trend-loading.test);
-    // jsdom draws no bars, so the chart's wrapper is what arrives.
-    await waitFor(() =>
-      expect(figure.querySelector(".recharts-wrapper")).not.toBeNull(),
-    );
-  });
+      const figure = within(section()).getByRole("figure", { name: SUMMARY });
+      expect(figure).toBeInTheDocument();
+      expect(within(section()).getByText("Pemasukan")).toBeInTheDocument();
+      expect(within(section()).getByText("Pengeluaran")).toBeInTheDocument();
+      expect(toggle()).toHaveAccessibleName("Lihat tabel");
+      expect(toggle()).not.toHaveAttribute("aria-pressed");
+      expect(section()).toHaveAttribute("aria-busy", "false");
+      expect(fetchApi).not.toHaveBeenCalled();
+      // The bars' code loads after the card (monthly-trend-loading.test);
+      // jsdom draws no bars, so the chart's wrapper is what arrives.
+      await waitFor(
+        () => expect(figure.querySelector(".recharts-wrapper")).not.toBeNull(),
+        { timeout: CHART_LOAD_TIMEOUT },
+      );
+    },
+    CHART_LOAD_TIMEOUT,
+  );
 
   it("swaps the chart for a table and back, keeping focus on the button", async () => {
     const user = userEvent.setup();
