@@ -1,6 +1,7 @@
 "use client";
 
 import { ChartColumn, WifiOff } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useId, useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/ui/empty-state";
@@ -22,10 +23,25 @@ import {
 import {
   CHART_CONTENT_HEIGHT,
   ChartCard,
+  ChartLoading,
   ChartTable,
   type ChartView,
 } from "./chart-card";
-import { MonthlyTrendChart } from "./monthly-trend-chart";
+
+// Recharts is the dashboard's largest library after Next itself. Loaded on
+// demand, it no longer comes with the other app pages (the Dashboard link's
+// prefetch fetched it there); the caption, legend and table do not wait for
+// it (task 20 Nov, measured in docs/plans/2026-11-20-performance.md).
+const MonthlyTrendChart = dynamic(
+  () => import("./monthly-trend-chart").then((mod) => mod.MonthlyTrendChart),
+  {
+    loading: () => (
+      <ChartLoading>
+        <Skeleton className="h-full rounded-lg" />
+      </ChartLoading>
+    ),
+  },
+);
 
 const HEADING_ID = "tren-bulanan";
 const TITLE = "Tren bulanan";

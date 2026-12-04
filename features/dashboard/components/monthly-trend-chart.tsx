@@ -23,9 +23,10 @@ import {
   type TrendRow,
 } from "../trend-chart-data";
 
-// The Recharts part of "Tren bulanan", in its own file so the page can load
-// it later (dynamic import, task 20 Nov). Colors are the theme's CSS
-// variables, so dark mode needs nothing here.
+// The Recharts part of "Tren bulanan", in its own file so the card loads it
+// later (next/dynamic in monthly-trend.tsx; nothing else may import from
+// this file, or Recharts is back in the first load). Colors are the theme's
+// CSS variables, so dark mode needs nothing here.
 //
 // Size: `responsive` measures the box in the browser. The box gets its size
 // from a class, not from `style`: Recharts reads a `style` width such as

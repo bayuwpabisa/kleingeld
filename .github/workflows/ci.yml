@@ -16,7 +16,7 @@ concurrency:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       HUSKY: 0
       NEXT_TELEMETRY_DISABLED: 1
@@ -59,3 +59,30 @@ jobs:
           DATABASE_URL: postgres://ci:ci@localhost:5432/ci
           BETTER_AUTH_SECRET: ci-placeholder-secret-not-used-anywhere-0000
           BETTER_AUTH_URL: http://localhost:3000
+
+      # Lighthouse on the public pages (/ and /login; CI has no database for
+      # the signed-in ones): median of 3 mobile runs against the budgets in
+      # lighthouserc.cjs. scripts/lighthouse.ts runs `next start` on this
+      # build. /login checks the session on each request (lib/session loads
+      # lib/auth and db/index.ts, which throws without DATABASE_URL), so the
+      # same placeholders as the build.
+      - name: Lighthouse
+        run: npm run lighthouse
+        env:
+          DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+          BETTER_AUTH_SECRET: ci-placeholder-secret-not-used-anywhere-0000
+          BETTER_AUTH_URL: http://localhost:3000
+
+      # The reports, also when a budget fails, to see why; not when a newer
+      # push cancelled the run.
+      - name: Upload Lighthouse reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-reports
+          path: .lighthouseci
+          # The folder starts with a dot, and hidden files are left out
+          # unless asked for.
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14

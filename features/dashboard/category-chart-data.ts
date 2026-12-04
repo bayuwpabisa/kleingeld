@@ -8,6 +8,13 @@ import { compactRupiah } from "./trend-chart-data";
 // rows (largest first, "Lainnya" last). Pure, so it is tested without a
 // chart.
 
+/**
+ * Height of one category in the chart: its name and its bar. Six fit the
+ * card. Here and not in the chart's file, so the skeleton can use it
+ * without loading Recharts.
+ */
+export const CATEGORY_ROW_HEIGHT = 47;
+
 const percent = new Intl.NumberFormat("id-ID", {
   style: "percent",
   maximumFractionDigits: 0,

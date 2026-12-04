@@ -4,7 +4,7 @@ import {
   onlineManager,
   QueryClient,
 } from "@tanstack/react-query";
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 
@@ -13,6 +13,7 @@ import { useCreateTransaction } from "@/features/transactions/api/use-create-tra
 import { ApiError, apiFetch } from "@/lib/api/client";
 import type { CategoryTotal, TransactionDto } from "@/schemas/transaction";
 import { renderWithProviders } from "@/test/render-with-providers";
+import { CHART_LOAD_TIMEOUT } from "@/test/timeouts";
 
 import { CategoryBreakdown } from "./category-breakdown";
 
@@ -106,17 +107,25 @@ afterEach(() => {
 });
 
 describe("CategoryBreakdown with the server's data", () => {
-  it("shows the chart with its summary at once, without asking the API", () => {
-    renderHydrated(TOTALS);
+  it(
+    "shows the chart with its summary at once, without asking the API",
+    async () => {
+      renderHydrated(TOTALS);
 
-    expect(
-      within(section()).getByRole("figure", { name: SUMMARY }),
-    ).toBeInTheDocument();
-    expect(toggle()).toHaveAccessibleName("Lihat tabel");
-    expect(toggle()).not.toHaveAttribute("aria-pressed");
-    expect(section()).toHaveAttribute("aria-busy", "false");
-    expect(fetchApi).not.toHaveBeenCalled();
-  });
+      const figure = within(section()).getByRole("figure", { name: SUMMARY });
+      expect(toggle()).toHaveAccessibleName("Lihat tabel");
+      expect(toggle()).not.toHaveAttribute("aria-pressed");
+      expect(section()).toHaveAttribute("aria-busy", "false");
+      expect(fetchApi).not.toHaveBeenCalled();
+      // The bars' code loads after the card (category-breakdown-loading.test);
+      // jsdom draws no bars, so the chart's wrapper is what arrives.
+      await waitFor(
+        () => expect(figure.querySelector(".recharts-wrapper")).not.toBeNull(),
+        { timeout: CHART_LOAD_TIMEOUT },
+      );
+    },
+    CHART_LOAD_TIMEOUT,
+  );
 
   it("swaps the chart for a table of the same rows and back, keeping focus on the button", async () => {
     const user = userEvent.setup();
