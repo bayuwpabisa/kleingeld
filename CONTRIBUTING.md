@@ -109,12 +109,16 @@ Setiap PR ke `develop` atau `main`, dan setiap push ke kedua branch itu, menjala
 4. `npm test -- --ci`
 5. `npm run format:check`
 6. `npm run build`
+7. `npm run lighthouse`: Lighthouse mobile untuk `/` dan `/login` pada build itu, median 3 run, dibandingkan dengan budget di [lighthouserc.cjs](lighthouserc.cjs) (Performance ≥ 90, LCP, TBT, CLS, dan skor kategori lain)
+8. Laporan Lighthouse (`.lighthouseci/`) diunggah sebagai artifact `lighthouse-reports` (disimpan 14 hari), juga saat budget gagal, supaya alasannya bisa dilihat
 
-Kalau satu langkah gagal, buka tab **Checks** di PR untuk melihat langkah mana yang gagal beserta log-nya. Untuk menjalankan pengecekan yang sama di lokal sebelum push:
+Kalau satu langkah gagal, buka tab **Checks** di PR untuk melihat langkah mana yang gagal beserta log-nya. Kalau langkah Lighthouse yang gagal, unduh artifact `lighthouse-reports` dari halaman run itu dan buka laporan HTML-nya. Untuk menjalankan pengecekan yang sama di lokal sebelum push:
 
 ```
-npm run lint && npm run typecheck && npm test && npm run format:check && npm run build
+npm run lint && npm run typecheck && npm test && npm run format:check && npm run build && npm run lighthouse
 ```
+
+`npm run lighthouse` menyalakan `next start` sendiri di port 3100, jadi port itu harus kosong. Halaman yang perlu login (`/dashboard`, `/transactions`, `/budgets`, `/bills`) tidak diukur di CI karena CI tidak punya database. Ukur di lokal dengan `npm run lighthouse:app` sesudah build. Perintah itu masuk sebagai akun demo, jadi **data demo di database ikut direset**. Hasil dan batas yang diketahui ada di bagian Performance [README](README.md#performance).
 
 Vercel terhubung lewat integrasi GitHub. Setiap push ke branch selain `main` mendapat preview deploy, dan bot Vercel menulis link preview di PR. `main` adalah production.
 

@@ -28,8 +28,9 @@ What v0.3 contains so far:
 - [x] Recurring bills and installments: what is still to pay this month (late months first, marked with an icon and text), what is paid, and each installment's progress and what is left; months are paid in order, so a missed month stays late until it is paid
 - [x] Mark a bill as paid, with an amount that can differ from the bill's (an electricity bill changes every month): the payment is an expense transaction linked to that month, so it counts in the budgets and charts, and deleting it makes the month unpaid again; both can be undone
 - [x] Create, change and delete bills in a dialog; undoing a delete brings back the same bill with its late months and payments
-- [x] 1,122 tests with Jest, React Testing Library and jest-axe
-- [ ] Performance and accessibility audit
+- [x] 1,129 tests with Jest, React Testing Library and jest-axe
+- [x] Performance audit with Lighthouse: budgets for every page, checked on every pull request for the public pages; the charts' code loads only on the dashboard (see [Performance](#performance))
+- [ ] Accessibility audit
 
 What v0.2 contains:
 
@@ -54,7 +55,7 @@ What v0.1 contains:
 
 ## Tech stack
 
-**In use:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Lucide icons, Neon Postgres + Drizzle ORM, Better Auth, Zod, React Hook Form, TanStack Query, Redux Toolkit, Recharts, Jest + React Testing Library + jest-axe, PGlite (Postgres in tests), GitHub Actions, Vercel.
+**In use:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Lucide icons, Neon Postgres + Drizzle ORM, Better Auth, Zod, React Hook Form, TanStack Query, Redux Toolkit, Recharts, Jest + React Testing Library + jest-axe, PGlite (Postgres in tests), Lighthouse CI, GitHub Actions, Vercel.
 
 **Coming in later releases:** Cypress + cypress-axe, Docker.
 
@@ -185,6 +186,48 @@ The transactions page keeps its search, filters (period, category, type), order 
 
 The dashboard, the Budget page and the Bills page are Server Components that run the same queries as the API on the server and hand the results to the query cache (`HydrationBoundary`), each part behind its own `<Suspense>` with a skeleton of the same height. Budget and bill changes are not optimistic: the forms are short and rarely used, so Simpan (or Tandai dibayar) waits for the server, and a refused field is shown under that field. A budget's usage and a bill's payments come from transactions, so every transaction change also refetches the budgets and the bills. Undoing the delete of a bill's payment pays that month again through the bill, so the link comes back.
 
+## Performance
+
+Lighthouse runs against the production build with its mobile preset (an emulated phone on a slow 4G connection with a 4× slower CPU, simulated). The budgets live in [lighthouserc.cjs](lighthouserc.cjs): Performance ≥ 90, Accessibility ≥ 95, Best Practices ≥ 90, SEO ≥ 95, Largest Contentful Paint ≤ 2.5 s, Cumulative Layout Shift ≤ 0.1, and Total Blocking Time ≤ 200 ms as the lab stand-in for Interaction to Next Paint.
+
+```bash
+npm run build
+npm run lighthouse       # / and /login
+npm run lighthouse:app   # the signed-in pages: needs the database, resets the demo data
+```
+
+[scripts/lighthouse.ts](scripts/lighthouse.ts) starts `next start` on port 3100 (and refuses to run when something already answers there, so it never measures an old build), signs in as the demo user for the signed-in pages, runs three passes per page and checks the median. It fails when a page ended on another URL, for example `/login` because the session was missing, so a redirect can never pass as a good score. Reports are written to `.lighthouseci/`.
+
+On every pull request, CI runs the public pages against the same budgets and uploads the reports as the `lighthouse-reports` artifact. The signed-in pages need a database and the demo account, so they are measured locally.
+
+### Results
+
+4 Dec 2026, median of three runs, local `next start` with the Neon dev database:
+
+| Page | Performance | LCP | TBT | CLS | Accessibility | Best Practices | SEO |
+|---|---|---|---|---|---|---|---|
+| `/` | 99 | 0.8 s | 115 ms | 0 | 100 | 100 | 100 |
+| `/login` | 99 | 0.8 s | 122 ms | 0 | 100 | 100 | 100 |
+| `/dashboard` | 70 | 4.5 s | 569 ms | 0 | 100 | 100 | 100 |
+| `/transactions` | 89 | 0.9 s | 439 ms | 0 | 100 | 100 | 100 |
+| `/budgets` | 86 | 3.6 s | 238 ms | 0 | 100 | 100 | 100 |
+| `/bills` | 86 | 3.7 s | 235 ms | 0 | 100 | 100 | 100 |
+
+The goal was 90 on every page. The public pages reach it; the signed-in pages do not yet (`/transactions` is close: with the current code its median moved between 88 and 93 across the measurement rounds). The reasons were measured before anything was changed:
+
+- **Streamed summaries and LCP** (`/budgets`, `/bills`, `/dashboard`). These pages send a static shell first and stream each data section into it behind `<Suspense>`. React 19 does not show a finished section at once: a section that arrives after the shell's first paint waits until 300 ms after that paint, so that several sections appear together instead of one by one. The largest text on these pages is an amount in such a section. It is already in the HTML, but it appears after that wait, and Lighthouse's simulation then counts all the script work before it, which gives 3.6–4.5 s. In a real load slowed down the same way (Lighthouse's `devtools` throttling), LCP on these pages is 1.9–2.3 s, 50–420 ms later than `/transactions` (1.8 s), whose largest text is in the shell. Making a shell text bigger would only change which element is measured, not what the user sees, so the pages stay as they are and the gap is stated here.
+- **Total Blocking Time** (every signed-in page). Most of it is React rendering and hydrating the page, not one library: Zod and React Hook Form together are about 100 ms of it. Two changes were built and measured in alternating runs (at least six per page), each against a rule written before measuring: loading the desktop transaction dialogs only when they open, and drawing the category chart only when it scrolls into view. The first raised blocking time on every signed-in page. The second lowered it on `/dashboard` (median of nine runs 652 → 523 ms) but raised it on `/bills` and `/transactions`. Neither was kept.
+- `/dashboard` has both, plus the charts.
+
+The measurements, the rules and the rejected changes are in [the performance plan](docs/plans/2026-11-20-performance.md) (in Indonesian).
+
+### What is in place
+
+- **Charts load on demand.** Recharts (about 125 kB gzipped, the largest dependency after Next.js) loads through `next/dynamic`. Before, the Dashboard link's prefetch made every signed-in page download it; now only `/dashboard` does, and the other signed-in pages transfer about 110 kB less JavaScript (for example about 404 → 294 kB on `/budgets`). Each chart card keeps its height while the code loads, so nothing shifts (CLS was 0 in every run).
+- **Fonts and images.** Geist is loaded with `next/font`, so it is self-hosted from the build and causes no layout shift. The app has no raster images (the landing page's preview is HTML), so `next/image` has nothing to optimise.
+- **Caching.** Files under `/_next/static` are served with `public, max-age=31536000, immutable`, and the landing page is fully static. The signed-in pages use Partial Prerendering: the shell is prerendered and the user's data is streamed on each request, with `private, no-store`. There is no `revalidate` or `"use cache"` for user data, because it belongs to one user and changes with every edit; in the browser TanStack Query keeps it for 30 s (categories for 5 minutes), and every change refetches what it touches. The API sends no public cache headers, so no shared cache keeps one user's data.
+- **Bundle size** can be checked with `npx next analyze` (the treemap of each route's JavaScript).
+
 ## Scripts
 
 | Command | What it does |
@@ -195,6 +238,8 @@ The dashboard, the Budget page and the Bills page are Server Components that run
 | `npm run typecheck` | Generate route types, then `tsc --noEmit` |
 | `npm test` | Jest (`npm run test:watch` for watch mode); database tests run on PGlite, so no database is needed |
 | `npm run format` / `npm run format:check` | Prettier |
+| `npm run lighthouse` | Lighthouse on `/` and `/login` against the budgets (after `npm run build`; also runs in CI) |
+| `npm run lighthouse:app` | Lighthouse on the signed-in pages (after `npm run build`; needs the database and resets the demo data) |
 | `npm run db:generate` | Create a migration in `db/migrations/` from changes in `db/schema.ts` |
 | `npm run db:migrate` | Apply pending migrations |
 | `npm run db:seed` | Reset the demo account with fresh demo data |
@@ -210,6 +255,7 @@ lib/            helpers, auth config, api/ (JSON responses and the browser clien
                 query-client.ts, money.ts, date.ts
 schemas/        Zod schemas shared by the API and the forms
 test/           test helpers (renderWithProviders)
+scripts/        the Lighthouse runner (npm run lighthouse); budgets in lighthouserc.cjs
 proxy.ts        redirects signed-out visitors to /login
 db/             Drizzle schema, migrations, demo seed, testing/ (PGlite for tests)
 docs/           scope, plans, wireframes, design tokens, learning notes
