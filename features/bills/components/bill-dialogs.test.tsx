@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import type { QueryClient } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { Activity } from "react";
@@ -12,9 +13,15 @@ import {
   type BillStatus,
 } from "@/schemas/bill";
 import type { CategoryDto } from "@/schemas/category";
-import { installmentBill, monthlyBill } from "@/test/bill-fixtures";
+import {
+  installmentBill,
+  monthlyBill,
+  paidThisMonth,
+} from "@/test/bill-fixtures";
+import { nextFrame } from "@/test/next-frame";
 import { renderWithProviders } from "@/test/render-with-providers";
 
+import { billKeys } from "../api/keys";
 import { BillEditorProvider, CreateBillButton } from "./bill-editor";
 import { Bills } from "./bills";
 
@@ -195,6 +202,28 @@ function holdNext(method: "POST" | "PATCH" | "DELETE") {
   };
 }
 
+/** A DELETE the server carries out at once but answers later. */
+function answerDeleteLater() {
+  const answer = fetchApi.getMockImplementation();
+  if (!answer) throw new Error("No API mock");
+  let release: (() => void) | null = null;
+  fetchApi.mockImplementation((path, init) => {
+    if (init?.method !== "DELETE") return answer(path, init);
+    const done = answer(path, init);
+    return new Promise((resolve) => {
+      release = () => resolve(done);
+    });
+  });
+  return () => {
+    if (!release) throw new Error("No DELETE was sent");
+    release();
+  };
+}
+
+/** Loads the bills again, as a change elsewhere would. */
+const reload = (queryClient: QueryClient) =>
+  act(() => queryClient.invalidateQueries({ queryKey: billKeys.all }));
+
 const writes = (method: string) =>
   fetchApi.mock.calls.filter(([, init]) => init?.method === method);
 const sent = (method: string) =>
@@ -222,6 +251,31 @@ async function openEdit(name: string) {
   const dialog = await screen.findByRole("dialog", { name: "Ubah tagihan" });
   return { dialog, button };
 }
+
+/**
+ * "Hapus tagihan ini?", opened from the bill's form; `place` picks which of
+ * an installment's two names opens it (0: Belum dibayar, 1: Cicilan).
+ */
+async function openDelete(name: string, place = 0) {
+  await screen.findAllByRole("button", { name: `Ubah tagihan ${name}` });
+  const button = editButtons(name)[place];
+  if (!button) throw new Error(`No name ${place} for ${name}`);
+  await userEvent.click(button);
+  const dialog = await screen.findByRole("dialog", { name: "Ubah tagihan" });
+  await userEvent.click(
+    within(dialog).getByRole("button", { name: "Hapus tagihan" }),
+  );
+  return screen.findByRole("dialog", { name: "Hapus tagihan ini?" });
+}
+
+/** The bill's name button at `place` in screen order (an installment has two). */
+const editButton = (name: string, place: number) =>
+  editButtons(name)[place] ?? null;
+const firstEditButton = (name: string) => editButton(name, 0);
+
+/** The focus moves a frame after the bill goes; a miss fails fast. */
+const expectFocusOn = (element: () => HTMLElement | null) =>
+  waitFor(() => expect(element()).toHaveFocus(), { timeout: 1000 });
 
 const field = {
   name: (dialog: HTMLElement) =>
@@ -730,6 +784,138 @@ describe("Ubah tagihan", () => {
   });
 });
 
+// The name that opened the form is gone after a delete; without a move the
+// focus falls to the page and Tab starts over from the top (audit F4).
+describe("focus after a delete", () => {
+  // Cicilan laptop shows under Belum dibayar and under Cicilan.
+  it("focuses the next name in the same list", async () => {
+    setup();
+    const confirm = await openDelete("Internet rumah");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+
+    await waitFor(() => expect(editButtons("Internet rumah")).toHaveLength(0));
+    expect(editButtons("Cicilan laptop")).toHaveLength(2);
+    await expectFocusOn(() => firstEditButton("Cicilan laptop"));
+  });
+
+  // Next on screen after Sewa kos (Sudah dibayar) is Cicilan laptop under
+  // Cicilan, not its first place higher up.
+  it("focuses the name after the one that opened it, in a later section", async () => {
+    bills = [
+      ...bills,
+      paidThisMonth(
+        monthlyBill("Sewa kos", 1, { category: categoryOf(TAGIHAN) }),
+      ),
+    ];
+    setup();
+    const confirm = await openDelete("Sewa kos");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+
+    await waitFor(() => expect(editButtons("Sewa kos")).toHaveLength(0));
+    await expectFocusOn(() => editButton("Cicilan laptop", 1));
+  });
+
+  // Opened from the Cicilan card, the focus stays among the cards.
+  it("focuses the next installment card after one deleted from there", async () => {
+    bills = [
+      ...bills,
+      installmentBill("Cicilan HP", { category: categoryOf(TAGIHAN) }),
+    ];
+    setup();
+    // Same due date, so by name: Cicilan HP, then Cicilan laptop.
+    const confirm = await openDelete("Cicilan HP", 1);
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+
+    await waitFor(() => expect(editButtons("Cicilan HP")).toHaveLength(0));
+    await expectFocusOn(() => editButton("Cicilan laptop", 1));
+  });
+
+  // The server sends Listrik first; the page sorts the bills by due date.
+  it("follows the order on screen, not the server's", async () => {
+    bills = [
+      monthlyBill("Listrik", 20, { category: categoryOf(TAGIHAN) }),
+      ...bills,
+    ];
+    setup();
+    const confirm = await openDelete("Cicilan laptop");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+
+    await waitFor(() => expect(editButtons("Cicilan laptop")).toHaveLength(0));
+    // Belum dibayar: Internet rumah (5), Cicilan laptop (12), Listrik (20).
+    await expectFocusOn(() => firstEditButton("Listrik"));
+  });
+
+  it("focuses the empty page's button after the only bill", async () => {
+    bills = bills.filter((bill) => bill.id === INTERNET_ID);
+    // Without the header's button, the only "Tambah tagihan" is the empty page's.
+    setup({ header: false });
+    const confirm = await openDelete("Internet rumah");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+
+    await screen.findByText(/Belum ada tagihan/);
+    await expectFocusOn(() =>
+      screen.getByRole("button", { name: "Tambah tagihan" }),
+    );
+  });
+
+  // The page behind a modal dialog is inert in the browser and cannot take
+  // the focus; jsdom does not know that, so a move now would show here.
+  it("waits for the confirmation to close before moving the focus", async () => {
+    const { queryClient } = setup();
+    const confirm = await openDelete("Internet rumah");
+    const answer = answerDeleteLater();
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+    // A load in between shows the bill gone behind the open confirmation.
+    await reload(queryClient);
+    await waitFor(() => expect(editButtons("Internet rumah")).toHaveLength(0));
+    await nextFrame();
+    expect(
+      screen.getByRole("dialog", { name: "Hapus tagihan ini?" }),
+    ).toBeInTheDocument();
+    expect(firstEditButton("Cicilan laptop")).not.toHaveFocus();
+
+    answer();
+
+    expect(await screen.findByText("Tagihan dihapus")).toBeInTheDocument();
+    await expectFocusOn(() => firstEditButton("Cicilan laptop"));
+  });
+
+  it("forgets the delete when it fails", async () => {
+    const { queryClient } = setup();
+    const confirm = await openDelete("Internet rumah");
+    const request = holdNext("DELETE");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+    request.fail(new TypeError("Failed to fetch"));
+    expect(
+      await screen.findByText(
+        "Tagihan gagal dihapus. Periksa koneksi lalu coba lagi.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // Gone all the same later (deleted elsewhere): the focus stays put.
+    bills = bills.filter((bill) => bill.id !== INTERNET_ID);
+    await reload(queryClient);
+    await waitFor(() => expect(editButtons("Internet rumah")).toHaveLength(0));
+    await nextFrame();
+    expect(firstEditButton("Cicilan laptop")).not.toHaveFocus();
+  });
+});
+
 // With cacheComponents, Next hides a page it leaves (<Activity>) and keeps
 // its state; a dialog left open must not be open again on coming back.
 describe("Bills page hidden and shown again", () => {
@@ -759,6 +945,29 @@ describe("Bills page hidden and shown again", () => {
     rerender(hiddenPage("visible"));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  // Left with Back while deleting: on coming back the focus is wherever the
+  // user put it, not pulled into the list.
+  it("forgets a delete that ends while the page is hidden", async () => {
+    const { rerender, queryClient } = renderWithProviders(
+      hiddenPage("visible"),
+    );
+    const confirm = await openDelete("Internet rumah");
+    const request = holdNext("DELETE");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+
+    rerender(hiddenPage("hidden"));
+    request.release();
+    expect(await screen.findByText("Tagihan dihapus")).toBeInTheDocument();
+    rerender(hiddenPage("visible"));
+    await reload(queryClient);
+    await waitFor(() => expect(editButtons("Internet rumah")).toHaveLength(0));
+    await nextFrame();
+
+    expect(firstEditButton("Cicilan laptop")).not.toHaveFocus();
   });
 });
 

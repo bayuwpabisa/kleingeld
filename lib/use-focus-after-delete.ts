@@ -12,6 +12,12 @@ type Options = {
   onHandled: (id: string) => void;
   /** The list's element: its rows mark their main control `data-focus-id`. */
   container: RefObject<HTMLElement | null>;
+  /**
+   * True while a modal dialog still covers the list (a delete that waits for
+   * the server): the item may already be gone, but the page behind the
+   * dialog cannot take the focus, so the move waits until this is false.
+   */
+  paused?: boolean;
 };
 
 /**
@@ -35,6 +41,7 @@ export function useFocusAfterDelete({
   deletedId,
   onHandled,
   container,
+  paused = false,
 }: Options) {
   // The order last seen while the deleted item, if any, was still shown.
   const shown = useRef<readonly string[]>([]);
@@ -46,6 +53,8 @@ export function useFocusAfterDelete({
       shown.current = ids;
       return null;
     }
+    // Gone, but `shown` keeps the order from before, for when it resumes.
+    if (paused) return null;
     const deleted = deletedId;
     const before = shown.current;
     const index = before.indexOf(deleted);
@@ -85,5 +94,5 @@ export function useFocusAfterDelete({
     if (move === null) return;
     const frame = requestAnimationFrame(move);
     return () => cancelAnimationFrame(frame);
-  }, [order, deletedId]);
+  }, [order, deletedId, paused]);
 }

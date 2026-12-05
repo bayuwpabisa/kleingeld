@@ -1,5 +1,7 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { Activity, useRef } from "react";
+
+import { nextFrame } from "@/test/next-frame";
 
 import { useFocusAfterDelete } from "./use-focus-after-delete";
 
@@ -9,12 +11,19 @@ type ListProps = {
   onHandled: (id: string) => void;
   /** What the empty list offers instead of rows (e.g. "Tambah"). */
   emptyAction?: boolean;
+  paused?: boolean;
 };
 
 /** A list whose rows are "Ubah <id>" buttons, inside the page's main. */
-function List({ ids, deletedId, onHandled, emptyAction = true }: ListProps) {
+function List({
+  ids,
+  deletedId,
+  onHandled,
+  emptyAction = true,
+  paused,
+}: ListProps) {
   const container = useRef<HTMLDivElement>(null);
-  useFocusAfterDelete({ ids, deletedId, onHandled, container });
+  useFocusAfterDelete({ ids, deletedId, onHandled, container, paused });
   return (
     <div ref={container}>
       {ids.length === 0 && emptyAction && <button type="button">Tambah</button>}
@@ -38,13 +47,6 @@ function page(props: ListProps, mode: "visible" | "hidden" = "visible") {
 }
 
 const ubah = (id: string) => screen.getByRole("button", { name: `Ubah ${id}` });
-
-/** The focus moves a frame after the change; this waits that frame out. */
-const nextFrame = () =>
-  act(
-    () =>
-      new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
-  );
 
 describe("useFocusAfterDelete", () => {
   it("waits while the deleted item is still shown, then focuses the one in its place", async () => {
@@ -143,6 +145,26 @@ describe("useFocusAfterDelete", () => {
     rerender(page({ ids: ["a", "c"], deletedId: "b", onHandled }));
 
     await waitFor(() => expect(ubah("c")).toHaveFocus());
+  });
+
+  // Budgets and bills delete behind a modal confirmation, which may still be
+  // open when the item goes; the page behind it cannot take the focus.
+  it("waits while paused, then focuses the one in its place", async () => {
+    const onHandled = jest.fn();
+    const { rerender } = render(
+      page({ ids: ["a", "b", "c"], deletedId: "b", onHandled, paused: true }),
+    );
+    rerender(
+      page({ ids: ["a", "c"], deletedId: "b", onHandled, paused: true }),
+    );
+    await nextFrame();
+    expect(document.body).toHaveFocus();
+    expect(onHandled).not.toHaveBeenCalled();
+
+    rerender(page({ ids: ["a", "c"], deletedId: "b", onHandled }));
+
+    await waitFor(() => expect(ubah("c")).toHaveFocus());
+    expect(onHandled).toHaveBeenCalledWith("b");
   });
 
   it("moves the focus once", async () => {

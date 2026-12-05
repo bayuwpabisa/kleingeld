@@ -1,7 +1,7 @@
 "use client";
 
 import { PiggyBank, TriangleAlert, WifiOff } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { summaryFrameClasses, SummaryItem } from "@/components/summary-item";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { balanceSize } from "@/features/dashboard/balance-size";
 import { summaryLayout } from "@/features/transactions/summary-layout";
 import { cn } from "@/lib/cn";
+import { useFocusAfterDelete } from "@/lib/use-focus-after-delete";
 import type { BudgetStatus } from "@/schemas/budget";
 
 import { useBudgets } from "../api/use-budgets";
@@ -48,11 +49,37 @@ export function Budgets({ today }: { today: string }) {
   );
 }
 
-function BudgetsContent({ today }: { today: string }) {
-  const { data, isError, isFetching, fetchStatus, refetch } = useBudgets(
-    monthOf(today),
-  );
+const NO_IDS: readonly string[] = [];
 
+function BudgetsContent({ today }: { today: string }) {
+  const budgets = useBudgets(monthOf(today));
+  const content = useRef<HTMLDivElement>(null);
+  const { deleting, deleted, clearDeleted } = useBudgetEditor();
+  useFocusAfterDelete({
+    ids: budgets.data?.map((budget) => budget.id) ?? NO_IDS,
+    deletedId: deleted,
+    onHandled: clearDeleted,
+    container: content,
+    // The confirmation stays open until the budgets have loaded again.
+    paused: deleting !== null,
+  });
+
+  // `contents`: a box to search for the next card (or the empty page's
+  // button) that adds nothing to the layout.
+  return (
+    <div ref={content} className="contents">
+      <BudgetsState budgets={budgets} today={today} />
+    </div>
+  );
+}
+
+function BudgetsState({
+  budgets: { data, isError, isFetching, fetchStatus, refetch },
+  today,
+}: {
+  budgets: ReturnType<typeof useBudgets>;
+  today: string;
+}) {
   if (data) {
     if (data.length === 0) {
       return (
@@ -237,6 +264,8 @@ function BudgetCard({ budget }: { budget: BudgetStatus }) {
       />
       <button
         type="button"
+        // Takes the focus when a card next to it is deleted.
+        data-focus-id={budget.id}
         aria-label={`Atur budget ${category.name}`}
         title={`Atur budget ${category.name}`}
         onClick={() => openEdit(budget)}

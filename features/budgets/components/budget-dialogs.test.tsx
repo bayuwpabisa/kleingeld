@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import type { QueryClient } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { Activity } from "react";
@@ -12,8 +13,10 @@ import {
 } from "@/schemas/budget";
 import type { CategoryDto } from "@/schemas/category";
 import type { CategoryTotal } from "@/schemas/transaction";
+import { nextFrame } from "@/test/next-frame";
 import { renderWithProviders } from "@/test/render-with-providers";
 
+import { budgetKeys } from "../api/keys";
 import { BudgetEditorProvider, CreateBudgetButton } from "./budget-editor";
 import { Budgets } from "./budgets";
 
@@ -175,6 +178,28 @@ function holdNext(method: "POST" | "DELETE") {
   };
 }
 
+/** A DELETE the server carries out at once but answers later. */
+function answerDeleteLater() {
+  const answer = fetchApi.getMockImplementation();
+  if (!answer) throw new Error("No API mock");
+  let release: (() => void) | null = null;
+  fetchApi.mockImplementation((path, init) => {
+    if (init?.method !== "DELETE") return answer(path, init);
+    const done = answer(path, init);
+    return new Promise((resolve) => {
+      release = () => resolve(done);
+    });
+  });
+  return () => {
+    if (!release) throw new Error("No DELETE was sent");
+    release();
+  };
+}
+
+/** Loads the budgets again, as a change elsewhere would. */
+const reload = (queryClient: QueryClient) =>
+  act(() => queryClient.invalidateQueries({ queryKey: budgetKeys.all }));
+
 const writes = (method: string) =>
   fetchApi.mock.calls.filter(([, init]) => init?.method === method);
 
@@ -195,6 +220,22 @@ async function openEdit(name: string) {
 
 const limitField = (dialog: HTMLElement) =>
   within(dialog).getByRole("textbox", { name: "Batas per bulan" });
+
+const cardButton = (name: string) =>
+  screen.queryByRole("button", { name: `Atur budget ${name}` });
+
+/** "Hapus budget ini?", opened from the budget's form. */
+async function openDelete(name: string) {
+  const form = await openEdit(name);
+  await userEvent.click(
+    within(form).getByRole("button", { name: "Hapus budget" }),
+  );
+  return screen.findByRole("dialog", { name: "Hapus budget ini?" });
+}
+
+/** The focus moves a frame after the card goes; a miss fails fast. */
+const expectFocusOn = (element: () => HTMLElement | null) =>
+  waitFor(() => expect(element()).toHaveFocus(), { timeout: 1000 });
 
 describe("Buat budget", () => {
   it("offers only expense categories that have no budget yet", async () => {
@@ -607,6 +648,92 @@ describe("Atur budget", () => {
   });
 });
 
+// The card that opened the form is gone after a delete; without a move the
+// focus falls to the page and Tab starts over from the top (audit F4).
+describe("focus after a delete", () => {
+  // Hiburan comes first, so the list's first card is not the next one.
+  it("focuses the next budget's card", async () => {
+    rows = [
+      ...rows,
+      {
+        id: "00000000-0000-4000-8000-000000000003",
+        categoryId: HIBURAN,
+        amount: 200_000,
+      },
+    ];
+    setup();
+    const confirm = await openDelete("Makan");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+
+    await waitFor(() => expect(cardButton("Makan")).not.toBeInTheDocument());
+    await expectFocusOn(() => cardButton("Transport"));
+  });
+
+  it("focuses the empty page's button after the only budget", async () => {
+    rows = rows.filter((row) => row.categoryId === MAKAN);
+    // Without the header's button, the only "Buat budget" is the empty page's.
+    setup({ header: false });
+    const confirm = await openDelete("Makan");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+
+    await screen.findByText(/Belum ada budget/);
+    await expectFocusOn(() =>
+      screen.getByRole("button", { name: "Buat budget" }),
+    );
+  });
+
+  // The page behind a modal dialog is inert in the browser and cannot take
+  // the focus; jsdom does not know that, so a move now would show here.
+  it("waits for the confirmation to close before moving the focus", async () => {
+    const { queryClient } = setup();
+    const confirm = await openDelete("Makan");
+    const answer = answerDeleteLater();
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+    // A load in between shows the card gone behind the open confirmation.
+    await reload(queryClient);
+    await waitFor(() => expect(cardButton("Makan")).not.toBeInTheDocument());
+    await nextFrame();
+    expect(
+      screen.getByRole("dialog", { name: "Hapus budget ini?" }),
+    ).toBeInTheDocument();
+    expect(cardButton("Transport")).not.toHaveFocus();
+
+    answer();
+
+    expect(await screen.findByText("Budget dihapus")).toBeInTheDocument();
+    await expectFocusOn(() => cardButton("Transport"));
+  });
+
+  it("forgets the delete when it fails", async () => {
+    const { queryClient } = setup();
+    const confirm = await openDelete("Makan");
+    const request = holdNext("DELETE");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+    request.fail(new TypeError("Failed to fetch"));
+    expect(
+      await screen.findByText(
+        "Budget gagal dihapus. Periksa koneksi lalu coba lagi.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // Gone all the same later (deleted elsewhere): the focus stays put.
+    rows = rows.filter((row) => row.categoryId !== MAKAN);
+    await reload(queryClient);
+    await waitFor(() => expect(cardButton("Makan")).not.toBeInTheDocument());
+    await nextFrame();
+    expect(cardButton("Transport")).not.toHaveFocus();
+  });
+});
+
 // With cacheComponents, Next hides a page it leaves (<Activity>) and keeps
 // its state; a dialog left open must not be open again on coming back.
 describe("Budget page hidden and shown again", () => {
@@ -636,6 +763,29 @@ describe("Budget page hidden and shown again", () => {
     rerender(hiddenPage("visible"));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  // Left with Back while deleting: on coming back the focus is wherever the
+  // user put it, not pulled into the list.
+  it("forgets a delete that ends while the page is hidden", async () => {
+    const { rerender, queryClient } = renderWithProviders(
+      hiddenPage("visible"),
+    );
+    const confirm = await openDelete("Makan");
+    const request = holdNext("DELETE");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+
+    rerender(hiddenPage("hidden"));
+    request.release();
+    expect(await screen.findByText("Budget dihapus")).toBeInTheDocument();
+    rerender(hiddenPage("visible"));
+    await reload(queryClient);
+    await waitFor(() => expect(cardButton("Makan")).not.toBeInTheDocument());
+    await nextFrame();
+
+    expect(cardButton("Transport")).not.toHaveFocus();
   });
 });
 

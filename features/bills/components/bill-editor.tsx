@@ -7,20 +7,36 @@ import { Button } from "@/components/ui/button";
 import { useResetOnHide } from "@/lib/use-reset-on-hide";
 import type { BillStatus } from "@/schemas/bill";
 
-/** Which bill form is open: none, a new bill, or one to change. */
+/**
+ * Which bill form is open: none, a new bill, or one to change. `from` is the
+ * `data-focus-id` of the name that opened it: an installment shows twice, and
+ * after a delete the focus goes on from that place.
+ */
 export type BillEditorState =
-  { mode: "closed" } | { mode: "create" } | { mode: "edit"; bill: BillStatus };
+  | { mode: "closed" }
+  | { mode: "create" }
+  | { mode: "edit"; bill: BillStatus; from: string };
+
+/** A bill whose "Hapus tagihan ini?" is open, and where its form came from. */
+export type BillDelete = { bill: BillStatus; from: string };
 
 type BillEditor = {
   editor: BillEditorState;
-  /** The bill whose "Hapus tagihan ini?" is open, if any. */
-  deleting: BillStatus | null;
+  deleting: BillDelete | null;
   openCreate: () => void;
-  openEdit: (bill: BillStatus) => void;
+  openEdit: (bill: BillStatus, from: string) => void;
   close: () => void;
   /** From the form: the form closes and the confirmation opens. */
-  requestDelete: (bill: BillStatus) => void;
+  requestDelete: (target: BillDelete) => void;
   closeDelete: () => void;
+  /**
+   * The `from` of the bill being deleted, from the confirmation until the
+   * focus has moved to the name after it (useFocusAfterDelete), if any.
+   */
+  deleted: string | null;
+  markDeleted: (from: string) => void;
+  /** Forgets it: handled, or the delete failed. */
+  clearDeleted: () => void;
   /** The bill whose "Tandai sudah dibayar?" is open, if any. */
   paying: BillStatus | null;
   openPay: (bill: BillStatus) => void;
@@ -47,12 +63,14 @@ const CLOSED: BillEditorState = { mode: "closed" };
  */
 export function BillEditorProvider({ children }: { children: ReactNode }) {
   const [editor, setEditor] = useState<BillEditorState>(CLOSED);
-  const [deleting, setDeleting] = useState<BillStatus | null>(null);
+  const [deleting, setDeleting] = useState<BillDelete | null>(null);
+  const [deleted, setDeleted] = useState<string | null>(null);
   const [paying, setPaying] = useState<BillStatus | null>(null);
   const [paid, setPaid] = useState<string | null>(null);
   useResetOnHide(() => {
     setEditor(CLOSED);
     setDeleting(null);
+    setDeleted(null);
     setPaying(null);
     setPaid(null);
   });
@@ -61,13 +79,16 @@ export function BillEditorProvider({ children }: { children: ReactNode }) {
     editor,
     deleting,
     openCreate: () => setEditor({ mode: "create" }),
-    openEdit: (bill) => setEditor({ mode: "edit", bill }),
+    openEdit: (bill, from) => setEditor({ mode: "edit", bill, from }),
     close: () => setEditor(CLOSED),
-    requestDelete: (bill) => {
+    requestDelete: (target) => {
       setEditor(CLOSED);
-      setDeleting(bill);
+      setDeleting(target);
     },
     closeDelete: () => setDeleting(null),
+    deleted,
+    markDeleted: setDeleted,
+    clearDeleted: () => setDeleted(null),
     paying,
     openPay: setPaying,
     closePay: () => setPaying(null),

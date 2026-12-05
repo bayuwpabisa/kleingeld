@@ -23,7 +23,8 @@ import { BudgetForm, type Spent } from "./budget-form";
  * Rendered by Budgets, which knows the month of `today`.
  */
 export function BudgetDialogs({ today }: { today: string }) {
-  const { editor, deleting, close, closeDelete } = useBudgetEditor();
+  const { editor, deleting, close, closeDelete, markDeleted, clearDeleted } =
+    useBudgetEditor();
   const remove = useDeleteBudget();
 
   return (
@@ -46,10 +47,15 @@ export function BudgetDialogs({ today }: { today: string }) {
         budget={deleting}
         busy={remove.isPending}
         onClose={closeDelete}
-        onConfirm={(budget) =>
+        onConfirm={(budget) => {
+          // Once its card is gone, the card in its place gets the focus.
+          markDeleted(budget.id);
           // The toast (with Urungkan, or why it failed) comes from the hook.
-          remove.mutate(budget, { onSettled: closeDelete })
-        }
+          remove.mutate(budget, {
+            onError: clearDeleted,
+            onSettled: closeDelete,
+          });
+        }}
       />
     </>
   );
