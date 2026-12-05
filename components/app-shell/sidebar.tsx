@@ -14,10 +14,14 @@ import { isActivePath, navItems } from "./nav-items";
  * also gets primary text, a heavier icon and a 3px bar.
  * `account` sits at the bottom: the signed-in user and "Keluar". The layout
  * passes it in, so this component stays free of auth code.
+ * `data-sidebar` moves the desktop toast to the right of it (app/globals.css).
  */
 export function Sidebar({ account }: { account?: ReactNode }) {
   return (
-    <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col gap-8 border-r border-border bg-surface px-4 py-6 lg:flex">
+    <aside
+      data-sidebar
+      className="fixed inset-y-0 left-0 hidden w-60 flex-col gap-8 border-r border-border bg-surface px-4 py-6 lg:flex"
+    >
       <Link href="/dashboard" className="self-start rounded-lg px-2">
         <Logo />
       </Link>

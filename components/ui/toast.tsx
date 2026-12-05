@@ -53,13 +53,14 @@ export function Toaster() {
   const toast = useAppSelector((state) => state.toast.current);
 
   return (
-    // Bottom left on desktop. On phones 16px above the bottom nav when the
-    // page has one (--bottom-nav-space, app/globals.css), else the edge.
+    // Bottom left on desktop, right of the sidebar when the page has one
+    // (--sidebar-space). On phones 16px above the bottom nav when the page
+    // has one (--bottom-nav-space), else the edge. Both: app/globals.css.
     <div
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      className="pointer-events-none fixed inset-x-5 bottom-[calc(var(--bottom-nav-space,0px)+1rem)] z-50 flex justify-center lg:inset-x-auto lg:bottom-6 lg:left-6"
+      className="pointer-events-none fixed inset-x-5 bottom-[calc(var(--bottom-nav-space,0px)+1rem)] z-50 flex justify-center lg:inset-x-auto lg:bottom-6 lg:left-[calc(var(--sidebar-space,0px)+1.5rem)]"
     >
       {/* A new key per toast starts its timer and pause state fresh. */}
       {toast && <ToastItem key={toast.id} toast={toast} />}
@@ -68,9 +69,12 @@ export function Toaster() {
 }
 
 /**
- * Hides after 4 seconds; hovering it or moving focus into it pauses the timer
- * (WCAG 2.2.1), and the full 4 seconds start again after. Closing it while
- * focus is inside sends focus back to where it was before.
+ * A toast without an action hides after 4 seconds; hovering it or moving
+ * focus into it pauses the timer, and the full 4 seconds start again after.
+ * A toast with an action ("Urungkan", "Coba lagi") stays until it is closed,
+ * its action is used or another toast replaces it: from the keyboard or a
+ * screen reader the action can take longer than 4 seconds to reach (WCAG
+ * 2.2.1). Closing it while focus is inside sends focus back to where it was.
  */
 function ToastItem({ toast }: { toast: CurrentToast }) {
   const dispatch = useAppDispatch();
@@ -90,11 +94,12 @@ function ToastItem({ toast }: { toast: CurrentToast }) {
     dispatch(dismissToast(toast.id));
   }, [dispatch, restoreFocus, toast.id]);
 
+  const hasAction = toast.actionLabel !== undefined;
   useEffect(() => {
-    if (paused) return;
+    if (paused || hasAction) return;
     const timer = setTimeout(close, DURATION_MS);
     return () => clearTimeout(timer);
-  }, [paused, close]);
+  }, [paused, hasAction, close]);
 
   function handleFocus(event: FocusEvent<HTMLDivElement>) {
     setPaused(true);
@@ -109,8 +114,10 @@ function ToastItem({ toast }: { toast: CurrentToast }) {
   }
 
   return (
+    // data-toast: while shown, the page keeps room for it (app/globals.css).
     <div
       ref={ref}
+      data-toast
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={handleFocus}

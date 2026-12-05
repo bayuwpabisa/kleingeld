@@ -1,8 +1,9 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRouter } from "next/navigation";
 import { Activity } from "react";
 import { authClient } from "@/lib/auth-client";
+import { showToast } from "@/lib/store/toast-slice";
 import { renderWithProviders } from "@/test/render-with-providers";
 import { SignOutButton } from "./sign-out-button";
 
@@ -49,6 +50,26 @@ describe("SignOutButton", () => {
     await userEvent.click(screen.getByRole("button", { name: "Keluar" }));
 
     expect(queryClient.getQueryData(["transactions", "list"])).toBeUndefined();
+  });
+
+  // A toast with an action stays until it is closed; its Urungkan belongs to
+  // the user who just left.
+  it("closes the signed-in user's toast", async () => {
+    signOut.mockResolvedValue({ data: {}, error: null } as unknown as Result);
+    const { store } = renderWithProviders(<SignOutButton />);
+    act(() => {
+      store.dispatch(
+        showToast({
+          message: "Transaksi dihapus",
+          action: { label: "Urungkan", onClick: () => {} },
+        }),
+      );
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Transaksi dihapus");
+
+    await userEvent.click(screen.getByRole("button", { name: "Keluar" }));
+
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("stays put and says so when signing out fails", async () => {

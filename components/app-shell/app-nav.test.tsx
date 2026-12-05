@@ -51,6 +51,15 @@ describe("Sidebar", () => {
     ).not.toHaveAttribute("aria-current");
   });
 
+  // `data-sidebar` moves the desktop toast to the right of the sidebar
+  // (app/globals.css): a toast with an action stays until closed, and at the
+  // page's left edge it covered "Keluar" (audit F4, WCAG 2.4.11).
+  it("marks itself so the toast keeps clear of it", () => {
+    mockPathname.mockReturnValue("/dashboard");
+    const { container } = render(<Sidebar />);
+    expect(container.querySelector("aside")).toHaveAttribute("data-sidebar");
+  });
+
   it("has no axe violations", async () => {
     mockPathname.mockReturnValue("/dashboard");
     const { container } = render(<Sidebar />);

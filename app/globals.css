@@ -183,14 +183,34 @@ body {
   --bottom-nav-space: calc(4rem + env(safe-area-inset-bottom));
 }
 
+/* Width of the desktop sidebar (w-60). From lg the toast starts right of it:
+ * a toast with an action stays until closed, and at the page's left edge it
+ * covered "Keluar" (WCAG 2.4.11). Pages without a sidebar keep the edge. */
+:root:has([data-sidebar]) {
+  --sidebar-space: 15rem;
+}
+
+/* Room a shown toast takes at the bottom: up to two lines (64px) plus its
+ * gap to the edge or the bottom nav (16-24px), rounded up. A toast with an
+ * action stays until closed, so focus scrolls clear of it and the page ends
+ * below it (the (app) layout adds it to main's bottom padding); it hid the
+ * focused "Muat lebih banyak" on phones (WCAG 2.4.11). */
+:root:has([data-toast]) {
+  --toast-space: 6rem;
+  scroll-padding-bottom: var(--toast-space);
+}
+
 /* Below lg the sticky header (56px) and the bottom nav cover the page's top
  * and bottom edge. Scrolling a focused element into view (Tab, focus())
- * keeps it clear of both, so focus is never hidden behind them (WCAG 2.4.11;
+ * keeps it clear of both (and of a shown toast, --toast-space), so focus is
+ * never hidden behind them (WCAG 2.4.11;
  * measured: a name focused at y 815-839 sat under the nav from y 779). */
 @media (width < 64rem) {
   :root:has([data-bottom-nav]) {
     scroll-padding-top: 3.5rem;
-    scroll-padding-bottom: var(--bottom-nav-space);
+    scroll-padding-bottom: calc(
+      var(--bottom-nav-space) + var(--toast-space, 0px)
+    );
   }
 }
 
