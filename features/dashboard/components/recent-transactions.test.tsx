@@ -4,7 +4,13 @@ import {
   onlineManager,
   QueryClient,
 } from "@tanstack/react-query";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 
@@ -12,6 +18,7 @@ import { categoryKeys } from "@/features/categories/api/use-categories";
 import { transactionKeys } from "@/features/transactions/api/keys";
 import { useCreateTransaction } from "@/features/transactions/api/use-create-transaction";
 import { useDeleteTransaction } from "@/features/transactions/api/use-delete-transaction";
+import { TransactionDialogs } from "@/features/transactions/components/transaction-dialogs";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import type { CategoryDto } from "@/schemas/category";
 import type { TransactionDto, TransactionPage } from "@/schemas/transaction";
@@ -247,6 +254,52 @@ describe("RecentTransactions with the server's data", () => {
     expect(titles()).toHaveLength(4);
     answerList(NEWEST);
     await act(async () => request.resolve(null));
+  });
+
+  // The row that opened the dialog is gone after a delete; without a new
+  // place the focus fell to the page (audit F4).
+  it("focuses the row now in the deleted one's place after a delete", async () => {
+    const deleted = transaction(20).id;
+    let page = NEWEST;
+    fetchApi.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (init?.method === "DELETE") {
+        page = {
+          ...page,
+          data: page.data.filter((t) => t.id !== deleted),
+          total: page.total - 1,
+        };
+        return undefined;
+      }
+      if (path === LIST_PATH) return page;
+      const found = NEWEST.data.find(
+        (t) => path === `/api/transactions/${t.id}`,
+      );
+      if (found) return found;
+      throw new Error(`Unexpected request ${path}`);
+    });
+    renderHydrated(NEWEST, <TransactionDialogs />);
+
+    await userEvent.click(
+      within(section()).getByRole("link", { name: /Catatan 20/ }),
+    );
+    const form = await screen.findByRole("dialog", { name: "Ubah transaksi" });
+    await userEvent.click(
+      await within(form).findByRole("button", { name: "Hapus transaksi" }),
+    );
+    const confirm = await screen.findByRole("dialog", {
+      name: "Hapus transaksi ini?",
+    });
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+
+    await waitFor(
+      () =>
+        expect(
+          within(section()).getByRole("link", { name: /Catatan 12/ }),
+        ).toHaveFocus(),
+      { timeout: 1000 },
+    );
   });
 
   it("has no axe violations", async () => {

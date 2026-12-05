@@ -1,6 +1,8 @@
 import { makeStore } from "./store";
 import {
   deleteClosed,
+  deleteConfirmed,
+  deletedHandled,
   deleteRequested,
   editorClosed,
   editorOpened,
@@ -14,6 +16,7 @@ describe("transaction editor slice", () => {
     expect(state(makeStore())).toEqual({
       editor: { mode: "closed" },
       deleteId: null,
+      deletedId: null,
     });
   });
 
@@ -37,9 +40,37 @@ describe("transaction editor slice", () => {
     expect(state(store)).toEqual({
       editor: { mode: "closed" },
       deleteId: "t1",
+      deletedId: null,
     });
 
     store.dispatch(deleteClosed());
     expect(state(store).deleteId).toBeNull();
+  });
+
+  // The list moves the focus to the row in the deleted one's place
+  // (lib/use-focus-after-delete.ts), then forgets the id.
+  it("remembers a confirmed delete until the list has moved the focus", () => {
+    const store = makeStore();
+    store.dispatch(deleteRequested("t1"));
+
+    store.dispatch(deleteConfirmed("t1"));
+    expect(state(store)).toEqual({
+      editor: { mode: "closed" },
+      deleteId: null,
+      deletedId: "t1",
+    });
+
+    store.dispatch(deletedHandled("t1"));
+    expect(state(store).deletedId).toBeNull();
+  });
+
+  it("keeps a newer delete when an older one is handled", () => {
+    const store = makeStore();
+    store.dispatch(deleteConfirmed("t1"));
+    store.dispatch(deleteConfirmed("t2"));
+
+    store.dispatch(deletedHandled("t1"));
+
+    expect(state(store).deletedId).toBe("t2");
   });
 });

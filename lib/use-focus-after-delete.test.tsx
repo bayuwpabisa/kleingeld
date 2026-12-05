@@ -1,0 +1,165 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { Activity, useRef } from "react";
+
+import { useFocusAfterDelete } from "./use-focus-after-delete";
+
+type ListProps = {
+  ids: string[];
+  deletedId: string | null;
+  onHandled: (id: string) => void;
+  /** What the empty list offers instead of rows (e.g. "Tambah"). */
+  emptyAction?: boolean;
+};
+
+/** A list whose rows are "Ubah <id>" buttons, inside the page's main. */
+function List({ ids, deletedId, onHandled, emptyAction = true }: ListProps) {
+  const container = useRef<HTMLDivElement>(null);
+  useFocusAfterDelete({ ids, deletedId, onHandled, container });
+  return (
+    <div ref={container}>
+      {ids.length === 0 && emptyAction && <button type="button">Tambah</button>}
+      {ids.map((id) => (
+        <button key={id} type="button" data-focus-id={id}>
+          Ubah {id}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function page(props: ListProps, mode: "visible" | "hidden" = "visible") {
+  return (
+    <main id="konten" tabIndex={-1}>
+      <Activity mode={mode}>
+        <List {...props} />
+      </Activity>
+    </main>
+  );
+}
+
+const ubah = (id: string) => screen.getByRole("button", { name: `Ubah ${id}` });
+
+/** The focus moves a frame after the change; this waits that frame out. */
+const nextFrame = () =>
+  act(
+    () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+  );
+
+describe("useFocusAfterDelete", () => {
+  it("waits while the deleted item is still shown, then focuses the one in its place", async () => {
+    const onHandled = jest.fn();
+    const { rerender } = render(
+      page({ ids: ["a", "b", "c"], deletedId: null, onHandled }),
+    );
+    rerender(page({ ids: ["a", "b", "c"], deletedId: "b", onHandled }));
+    await nextFrame();
+    expect(document.body).toHaveFocus();
+    expect(onHandled).not.toHaveBeenCalled();
+
+    rerender(page({ ids: ["a", "c"], deletedId: "b", onHandled }));
+
+    await waitFor(() => expect(ubah("c")).toHaveFocus());
+    expect(onHandled).toHaveBeenCalledTimes(1);
+    expect(onHandled).toHaveBeenCalledWith("b");
+  });
+
+  it("focuses the one before when the last item went", async () => {
+    const onHandled = jest.fn();
+    const { rerender } = render(
+      page({ ids: ["a", "b", "c"], deletedId: "c", onHandled }),
+    );
+
+    rerender(page({ ids: ["a", "b"], deletedId: "c", onHandled }));
+
+    await waitFor(() => expect(ubah("b")).toHaveFocus());
+  });
+
+  // A refetch may drop more than the deleted row (another page's change).
+  it("skips the items after it that are gone too", async () => {
+    const onHandled = jest.fn();
+    const { rerender } = render(
+      page({ ids: ["a", "b", "c", "d"], deletedId: "b", onHandled }),
+    );
+
+    rerender(page({ ids: ["a", "d"], deletedId: "b", onHandled }));
+
+    await waitFor(() => expect(ubah("d")).toHaveFocus());
+  });
+
+  it("focuses the list's first control once it is empty", async () => {
+    const onHandled = jest.fn();
+    const { rerender } = render(
+      page({ ids: ["a"], deletedId: "a", onHandled }),
+    );
+
+    rerender(page({ ids: [], deletedId: "a", onHandled }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Tambah" })).toHaveFocus(),
+    );
+    expect(onHandled).toHaveBeenCalledWith("a");
+  });
+
+  it("focuses the page's main content when the list has no control left", async () => {
+    const onHandled = jest.fn();
+    const { rerender } = render(
+      page({ ids: ["a"], deletedId: "a", onHandled, emptyAction: false }),
+    );
+
+    rerender(page({ ids: [], deletedId: "a", onHandled, emptyAction: false }));
+
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
+  });
+
+  // Another list (e.g. a hidden page's) may have shown it; this one only
+  // forgets it, so it cannot move the focus later.
+  it("leaves the focus alone when the item was never in this list", () => {
+    const onHandled = jest.fn();
+    const { rerender } = render(
+      page({ ids: ["a", "b"], deletedId: null, onHandled }),
+    );
+
+    rerender(page({ ids: ["a", "b"], deletedId: "x", onHandled }));
+
+    expect(onHandled).toHaveBeenCalledWith("x");
+    expect(document.body).toHaveFocus();
+  });
+
+  // Phones delete on the edit page; the list is hidden meanwhile and moves
+  // the focus when it shows again.
+  it("waits until a hidden list shows again", async () => {
+    const onHandled = jest.fn();
+    const { rerender } = render(
+      page({ ids: ["a", "b", "c"], deletedId: null, onHandled }),
+    );
+    rerender(
+      page({ ids: ["a", "b", "c"], deletedId: null, onHandled }, "hidden"),
+    );
+    rerender(page({ ids: ["a", "c"], deletedId: "b", onHandled }, "hidden"));
+    await nextFrame();
+    expect(onHandled).not.toHaveBeenCalled();
+
+    rerender(page({ ids: ["a", "c"], deletedId: "b", onHandled }));
+
+    await waitFor(() => expect(ubah("c")).toHaveFocus());
+  });
+
+  it("moves the focus once", async () => {
+    const onHandled = jest.fn();
+    const { rerender } = render(
+      page({ ids: ["a", "b", "c"], deletedId: "b", onHandled }),
+    );
+    rerender(page({ ids: ["a", "c"], deletedId: "b", onHandled }));
+    await waitFor(() => expect(ubah("c")).toHaveFocus());
+
+    // The store forgets the id, then the list changes again.
+    rerender(page({ ids: ["a", "c"], deletedId: null, onHandled }));
+    ubah("a").focus();
+    rerender(page({ ids: ["a"], deletedId: null, onHandled }));
+    await nextFrame();
+
+    expect(ubah("a")).toHaveFocus();
+    expect(onHandled).toHaveBeenCalledTimes(1);
+  });
+});

@@ -5,6 +5,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
 import {
   deleteClosed,
+  deleteConfirmed,
   deleteRequested,
   editorClosed,
   type EditorTarget,
@@ -54,7 +55,9 @@ export function TransactionDialogs() {
         id={deleteId}
         onClose={() => dispatch(deleteClosed())}
         onConfirm={(id) => {
-          dispatch(deleteClosed());
+          // Closes the question; the list then moves the focus to the row
+          // in this one's place (use-focus-after-transaction-delete.ts).
+          dispatch(deleteConfirmed(id));
           remove.mutate(id);
         }}
       />
