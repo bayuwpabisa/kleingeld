@@ -2,7 +2,7 @@
 
 Dikerjakan mulai 5 Des (jadwal bergeser; task dikerjakan berurutan).
 
-**Status 6 Des:** branch `chore/a11y-security-audit` dari develop `1a47a3c`. A0 `3b5a103`. A1 `bb0c2cd` (temuan F1–F4). A2-F2 `c175fa6`, A2-F1 `269f760`. A2-F4a (toast beraksi menetap, posisi dan ruang toast) dan penyebab timeout Jest selesai, lihat di bawah A2-F4. A2-F4b-1 (fokus sesudah hapus, tiga daftar transaksi) dan A2-F4b-2 (budget dan tagihan) selesai. A2-F3 (`forced-colors`, 6 Des) selesai. **Berikutnya: A3** (spike CSP). Hasil NVDA dari user ditunggu sebelum A6.
+**Status 6 Des:** branch `chore/a11y-security-audit` dari develop `1a47a3c`. A0 `3b5a103`. A1 `bb0c2cd` (temuan F1–F4). A2-F2 `c175fa6`, A2-F1 `269f760`. A2-F4a (toast beraksi menetap, posisi dan ruang toast) dan penyebab timeout Jest selesai, lihat di bawah A2-F4. A2-F4b-1 (fokus sesudah hapus, tiga daftar transaksi) dan A2-F4b-2 (budget dan tagihan) selesai. A2-F3 (`forced-colors`, 6 Des) selesai. A3 aturan `72cc198`, pengukuran 6 Des: **menunggu user memilih S atau N3** (aturan memilih N3; lihat perbandingan di A3). Hasil NVDA dari user ditunggu sebelum A6.
 
 ## Context
 Jadwal 21 Nov: *Audit accessibility dan cross-browser (keyboard, screen reader, axe, Chrome, Firefox, Edge, Safari bila ada akses) + security headers (CSP dan lainnya)*. Output: **axe tanpa pelanggaran di halaman utama; ringkasan audit di README**. Sesudah task ini: task tambahan "Kelola kategori" (lihat catatan di `docs/mvp-scope.md`), lalu rilis v0.3.
@@ -232,6 +232,49 @@ Berhenti setelah tiap langkah dan tunggu "lanjut". Sebelum tiap commit: cek leng
     **Tahap 2, performa (hanya varian selain S yang lolos tahap 1):** build bergantian S, X, S, X (X = varian yang diuji), tiap build `npm run lighthouse` + `npm run lighthouse:app` (3 run per halaman), jadi **6 run per halaman per varian**; median per halaman.
 
     **Keputusan:** varian X (N atau SRI) dipilih hanya bila lolos tahap 1 **dan** median Performance `/` dan `/login` ≥ 90 dan tidak lebih dari 3 poin di bawah S, **dan** median Performance tiap halaman app tidak lebih dari 3 poin di bawah S (tambahan dari usulan awal: N membuat halaman app dinamis penuh, jadi dampaknya di sana ikut dihitung). Bila N dan SRI sama-sama lolos, yang tanpa `'unsafe-inline'` dan tanpa render dinamis (SRI) didahulukan. Selain itu **S**. Angka dan keputusan akhir diberikan ke user, dan user yang memilih.
+  - **Tahap 1 (6 Des, build produksi `next start -p 3000`, Chrome agent-browser 1440).** Alat di scratchpad sesi: `csp-flow.mjs` (alur lewat CDP di tab baru; perekam `csp-recorder.js` dipasang dengan `Page.addScriptToEvaluateOnNewDocument`, menyimpan tiap `securitypolicyviolation` beserta file:baris sumbernya di `sessionStorage`; error console lewat domain `Log`/`Runtime`), `csp-source.mjs` (satu halaman, pelanggaran + sumbernya), `ttfb.sh` (masuk demo lewat `curl`, 5× per path, median). Skrip alur dibuktikan dulu di build **tanpa CSP**: semua langkah berhasil, 0 pelanggaran, 0 error console. Varian disimpan di `variant-S/`, `variant-N/`, `variant-SRI/`; working tree dikembalikan dengan `git restore`.
+
+    | Varian | Build | Status route | Alur | Pelanggaran CSP | TTFB median `/` · `/login` · `/dashboard` |
+    |---|---|---|---|---|---|
+    | tanpa CSP (acuan) | exit 0 | `/` ○, `/login` dan halaman app ◐ | semua berhasil | – | 3 · 4 · 5 ms |
+    | S | exit 0 | sama | semua berhasil | **5**, semua `script-src` `eval`, satu per pemuatan penuh halaman yang memakai Zod | 4 · 4 · 5 ms |
+    | S + Zod `jitless` | exit 0 | sama | semua berhasil | **0** (0 error console) | 3 · 3 · 5 ms |
+    | N (nonce di `proxy.ts` saja) | exit 0 | sama (○/◐) | **gagal**: app tidak ter-hydrate, masuk demo macet di `/login` | **114** (semua chunk `_next/static` dan script inline di `/` dan `/login`) | – |
+    | N2 (+ `await connection()` dan nonce untuk `themeScript` di root layout) | **exit 1**: `/_not-found` "uncached or runtime data … accessed outside of `<Suspense>`" | – | – | – | – |
+    | N3 (N2 + `export const instant = false` di root layout) | exit 0 | **semua ƒ** kecuali `/transactions/[id]/edit` ◐ | semua berhasil | **0** (0 error console; `/transactions/[id]/edit` juga 0) | 5 · 5 · 5 ms |
+    | SRI (`experimental.sri` + `script-src 'self'`) | exit 0 | ○/◐ | **gagal**: app tidak ter-hydrate | **118** (106 script inline) | – |
+
+    - **Pelanggaran `eval` di S berasal dari Zod 4.6.7, bukan Next/React.** Sumber yang dicatat perekam: `/_next/static/chunks/1p6od3euicgfd.js:1:15384`; kode di sana `if(ts.jitless||…)return!1;try{return Function(""),!0}catch(e){return!1}`, yaitu pengecekan Zod apakah JIT parser boleh memakai `eval`. Zod menangkap error-nya dan memakai parser biasa (app tetap jalan, console bersih), tetapi browser tetap melaporkan pelanggaran. Dokumentasi tipe Zod: `jitless` "Disable JIT schema compilation. Useful in environments that disallow `eval`." Spike memasang `z.config({ jitless: true })` di `app/providers.tsx`; letak final diputuskan di A4. Berlaku untuk **semua** varian (semuanya melarang `eval` di produksi), jadi N3 dan SRI juga diuji dengan `jitless`.
+    - **N: bukti shell tanpa nonce.** HTML `/`: 0 dari 30 `<script>` bernonce; `/login`: 7 dari 21 (bagian yang di-stream per request bernonce, shell PPR tidak), padahal header berisi nonce. Sesuai panduan Next ("PPR is incompatible with nonce-based CSP").
+    - **N3:** `instant = false` di root layout mematikan validasi static shell untuk seluruh app (`03-api-reference/03-file-conventions/02-route-segment-config/instant.md`: "Setting `false` on the root layout disables static shell validation for the entire app"), sehingga root layout boleh menunggu request dan semua dokumen dirender per request. HTML `/` dan `/login`: 17 dari 17 `<script>` bernonce; di halaman ubah transaksi 26 dari 33 (7 sisanya chunk yang dimuat script tepercaya, diizinkan `'strict-dynamic'`). Harga: tidak ada lagi halaman statis atau shell prerender; `/` yang tadinya file statis (bisa dari CDN Vercel) kini dirender tiap request. TTFB lokal hanya naik 2 ms karena root layout langsung streaming; di Vercel (fungsi serverless, cold start) **belum diukur**.
+    - **SRI:** di `/` 18 `<script>` inline (data flight React, reveal Suspense, `themeScript`) tidak bisa di-hash oleh SRI (hanya file eksternal yang dapat `integrity`, 6 dari 30). Menambah `'unsafe-inline'` membuatnya sama dengan S plus hash file, jadi tidak diteruskan.
+    - **Tahap 2: N3 vs S** (satu-satunya varian selain S yang lolos tahap 1).
+  - **Tahap 2 (6 Des 10:23–10:45, `stage2.sh`):** build bergantian S, N3, S, N3 (semua `npm run build` exit 0; build ±15 dtk karena cache Turbopack, kompilasi 2,6–3,5 dtk; status route tiap build dicek dari log: S `/` ○, `/login` dan `/dashboard` ◐; N3 ketiganya ƒ). Tiap build `npm run lighthouse` (exit 0) + `npm run lighthouse:app` (exit 1 karena budget halaman app, sama seperti README), 3 run per halaman, jadi 6 run per halaman per varian; laporan disalin ke `lh/<varian>-r<putaran>/`. Median dengan `lhr-summary.mjs` (n genap: run ke-4 dari urutan naik). Di kedua varian Accessibility, Best Practices, SEO 100, CLS 0, 0 run yang berakhir di URL lain.
+
+    | Halaman | S: Performance (6 run) | N3: Performance (6 run) | N3 − S | S: LCP / TBT | N3: LCP / TBT |
+    |---|---|---|---|---|---|
+    | `/` | **99** (99/98/99/98/99/99) | **99** (97/99/98/99/100/99) | 0 | 759 / 96 ms | 685 / 122 ms |
+    | `/login` | **99** (97/99/98/99/97/99) | **99** (99/96/100/96/99/100) | 0 | 763 / 100 | 611 / 103 |
+    | `/dashboard` | **81** (81/76/85/81/73/79) | **78** (76/78/65/81/83/75) | −3 | 3430 / 414 | 3636 / 471 |
+    | `/transactions` | **90** (87/90/93/84/87/93) | **91** (88/87/92/95/91/90) | +1 | 922 / 394 | 839 / 366 |
+    | `/budgets` | **87** (86/98/88/87/86/87) | **88** (85/86/90/88/96/87) | +1 | 3613 / 198 | 3440 / 195 |
+    | `/bills` | **87** (86/86/87/86/87/97) | **88** (86/86/100/88/88/97) | +1 | 3640 / 195 | 3631 / 172 |
+
+    **Hasil aturan keputusan: N3 lolos** (tahap 1 lolos; `/` dan `/login` 99, tidak turun; halaman app paling jauh −3 di `/dashboard`, tidak lebih dari 3).
+  - **Tambahan, hanya dicatat (tidak termasuk aturan):** Lighthouse mengukur pemuatan pertama saja, padahal biaya utama N3 ada di navigasi dalam app: tanpa shell prerender, prefetch tidak punya UI statis untuk ditampilkan dan tiap navigasi menunggu server. `nav-timing.mjs`: klik link sidebar di `/dashboard` (6 dtk sesudah dimuat, supaya prefetch sempat jalan), throttling setara Lighthouse mode DevTools (RTT 562,5 ms, 1,47 Mbps, CPU 4×), waktu sampai h1 halaman tujuan dan sampai isinya (Transaksi: tombol "Ubah …" baris; Budget: meter). Dua putaran bergantian (N3, S, N3, S; `nav-round.sh`), 5 klik per tujuan per putaran, gabungan 10 run, median (run ke-6 dari urutan naik):
+
+    | Navigasi | S | N3 | N3 − S |
+    |---|---|---|---|
+    | → Transaksi, judul tampil | 321 ms | 437 ms | +116 ms |
+    | → Transaksi, baris data tampil | 964 ms | 1127 ms | +163 ms |
+    | → Budget, judul dan kartu tampil | 199 ms | 310 ms | +111 ms |
+
+    Per putaran konsisten (Transaksi judul N3 437/377 vs S 321/279; Budget N3 292/310 vs S 192/208).
+  - **Belum diukur:** perilaku di Vercel. Dengan S, `/` disajikan sebagai file statis dari CDN dan halaman app mengirim shell prerender; dengan N3 setiap dokumen dirender fungsi serverless per request (region fungsi dan cold start menambah waktu yang tidak ada di `next start` lokal). Mengukurnya butuh deploy preview dari kedua varian (push branch spike), jadi tidak dilakukan tanpa persetujuan user.
+  - **Perbandingan untuk keputusan user:**
+    - **S + Zod `jitless`:** `script-src` memuat `'unsafe-inline'`, jadi CSP tidak menghalangi script inline yang berhasil disisipkan (XSS); tetap membatasi sumber script, gambar, koneksi, form, frame, `object`, `base`. Tidak mengubah render: `/` tetap statis, PPR dan prefetch tetap. Kode: satu modul header + `next.config.ts`, plus `jitless`.
+    - **N3 + Zod `jitless`:** tanpa `'unsafe-inline'` untuk script (nonce + `'strict-dynamic'`), perlindungan XSS yang sungguhan. Harga: semua halaman dinamis (tidak ada lagi halaman statis maupun shell PPR), navigasi dalam app ±110–160 ms lebih lambat di lokal dengan throttling, `/` tidak lagi dari CDN, validasi static shell Cache Components mati untuk seluruh app (`instant = false` di root layout), `proxy.ts` berjalan di setiap dokumen (matcher baru melewatkan request prefetch, jadi cek cookie untuk prefetch hilang; halaman tetap mengecek sesi di server), dan README › Performance perlu ditulis ulang. Kode: `proxy.ts` (nonce + redirect yang ada), root layout (`connection()`, nonce untuk `themeScript`, `instant = false`), test proxy.
+    - **Pertimbangan konteks:** app tidak merender HTML dari pengguna (React meng-escape teks; tidak ada `dangerouslySetInnerHTML` selain `themeScript` yang statis), jadi risiko XSS yang dicegah N3 sudah kecil; nilai N3 terutama sebagai lapisan pertahanan kedua.
 - [ ] A4. Header + CSP terpilih: test dulu, `lib/security-headers.ts`, `next.config.ts` (+ `proxy.ts` bila varian N), assertion `errors-in-console`, verifikasi curl/console/Lighthouse. Commit `feat: add a content security policy and security headers`
 - [ ] A5. Cross-browser: Chrome + Edge otomatis, checklist Firefox untuk user; temuan diperbaiki (test dulu) atau dicatat. Commit perbaikan/catatan.
 - [ ] A6. Dokumen + cek akhir: README, AGENTS.md; cek lengkap 2× (full jest), build dengan env dummy CI + `npm run lighthouse`, matrix axe ulang di `next start`, self-review `git diff develop...HEAD`. Commit `docs: summarize the accessibility and security audit`
