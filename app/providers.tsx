@@ -3,10 +3,17 @@
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Provider as ReduxProvider } from "react-redux";
+import { z } from "zod";
 
 import { Toaster } from "@/components/ui/toast";
 import { makeQueryClient } from "@/lib/query-client";
 import { makeStore, type AppStore } from "@/lib/store/store";
+
+// Zod checks once whether it may compile parsers with `new Function`; the
+// CSP forbids eval, so that check is reported as a violation on every page
+// that parses (lib/security-headers.ts). Turned off here, the top client
+// module, before any component parses.
+z.config({ jitless: true });
 
 type ProvidersProps = {
   children: ReactNode;

@@ -66,6 +66,9 @@ module.exports = {
           "warn",
           { maxNumericValue: INP_BUDGET_MS },
         ],
+        // A script or resource the CSP blocks (lib/security-headers.ts)
+        // logs an error; so does any other script error on load.
+        "errors-in-console": ["error", { maxLength: 0 }],
         "categories:performance": ["error", { minScore: PERFORMANCE_MIN }],
         "categories:accessibility": ["error", { minScore: ACCESSIBILITY_MIN }],
         "categories:best-practices": [
