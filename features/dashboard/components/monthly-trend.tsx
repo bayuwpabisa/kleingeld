@@ -155,7 +155,11 @@ function TrendFigure({ months }: { months: MonthlyTotal[] }) {
   );
 }
 
-/** Two series, so a legend (DESIGN.md › Grafik). The caption says it all. */
+/**
+ * Two series, so a legend (DESIGN.md › Grafik). The caption says it all.
+ * The swatches keep their colours in high contrast (`forced-colors`), like
+ * the bars they stand for (the browser does not repaint SVG fills).
+ */
 function TrendLegend() {
   return (
     <ul
@@ -163,11 +167,11 @@ function TrendLegend() {
       className="flex h-5 items-center gap-4 text-sm text-fg-muted"
     >
       <li className="flex items-center gap-2">
-        <span className="size-2.5 rounded-sm bg-chart-income" />
+        <span className="size-2.5 rounded-sm bg-chart-income forced-color-adjust-none" />
         Pemasukan
       </li>
       <li className="flex items-center gap-2">
-        <span className="size-2.5 rounded-sm bg-chart-expense" />
+        <span className="size-2.5 rounded-sm bg-chart-expense forced-color-adjust-none" />
         Pengeluaran
       </li>
     </ul>

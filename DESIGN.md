@@ -252,6 +252,7 @@ Target WCAG 2.2 AA.
 - **Aksi utama di mobile** (FAB, item bottom nav, tombol submit form, tombol di dialog/sheet) minimal 44px. Aksi per baris (Bayar, chip, pagination) memakai ukuran `sm` 32px, yang tetap di atas minimum 24px.
 - Fokus selalu terlihat (global `:focus-visible`). Urutan tab mengikuti urutan visual.
 - `prefers-reduced-motion` mematikan animasi dan transisi (global).
+- **Kontras tinggi (`forced-colors`, Windows High Contrast):** browser mengganti semua latar dengan warna halaman (`Canvas`), jadi elemen yang hanya dibentuk latar perlu varian `forced-colors:`. Bidang berisi tanpa border (tombol `primary`/`danger`, tombol "+", dialog, toast, track meter) mendapat border 1px; isi meter `CanvasText`; bar nav aktif `Highlight`; pilihan yang terpilih (chip, segmented control, halaman aktif paginasi) latar `Highlight` + teks `HighlightText` dengan `forced-color-adjust: none` (tanpa itu browser menggambar latar halaman di belakang teksnya), dan ring fokusnya `Highlight` seperti ring lain di mode ini; swatch grafik `forced-color-adjust: none` supaya sewarna batang (fill SVG tidak diganti browser). Elemen baru yang hanya dibentuk latar ikut aturan ini.
 - Status tidak hanya warna (ikon + teks). Grafik punya alternatif tabel.
 - Bahasa halaman `lang="id"`.
 

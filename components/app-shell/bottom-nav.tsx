@@ -29,7 +29,7 @@ function BottomNavLink({
       {active && (
         <span
           aria-hidden
-          className="absolute top-0 h-0.75 w-8 rounded-full bg-primary"
+          className="absolute top-0 h-0.75 w-8 rounded-full bg-primary forced-colors:bg-[Highlight]"
         />
       )}
       <NavLinkIcon
@@ -81,7 +81,7 @@ function BottomNavItems({ pathname }: { pathname: string | null }) {
         <Link
           href="/transactions/new"
           aria-label="Tambah transaksi"
-          className="-mt-6 flex size-14 items-center justify-center rounded-full bg-primary text-on-primary shadow-overlay transition-colors hover:bg-primary-hover"
+          className="-mt-6 flex size-14 items-center justify-center rounded-full bg-primary text-on-primary shadow-overlay transition-colors hover:bg-primary-hover forced-colors:border"
         >
           <NavLinkIcon icon={Plus} className="size-6" strokeWidth={2.25} />
         </Link>

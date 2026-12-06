@@ -8,6 +8,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Money } from "@/components/ui/money";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  meterFillClasses,
+  meterTrackClasses,
+} from "@/features/budgets/components/budget-meter";
 import { balanceSize } from "@/features/dashboard/balance-size";
 import { summaryLayout } from "@/features/transactions/summary-layout";
 import { cn } from "@/lib/cn";
@@ -446,10 +450,10 @@ function InstallmentCard({ bill, today }: { bill: BillStatus; today: string }) {
         aria-valuemax={100}
         aria-valuenow={progress.percent}
         aria-valuetext={label}
-        className="h-2 overflow-hidden rounded-full bg-surface-muted"
+        className={meterTrackClasses}
       >
         <div
-          className="h-full rounded-full bg-primary"
+          className={cn(meterFillClasses, "bg-primary")}
           style={{ width: `${progress.percent}%` }}
         />
       </div>

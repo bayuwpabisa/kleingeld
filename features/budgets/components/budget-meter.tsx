@@ -14,6 +14,14 @@ import {
 // DESIGN.md › Meter budget. Class names are written out whole so Tailwind
 // finds them.
 
+// High contrast (`forced-colors`) paints every background as the page's, so
+// the track gets a border and the fill a system colour; the label still says
+// the level. Shared with the installment meter on the Bills page.
+export const meterTrackClasses =
+  "h-2 overflow-hidden rounded-full bg-surface-muted forced-colors:border";
+export const meterFillClasses =
+  "h-full rounded-full forced-colors:bg-[CanvasText]";
+
 const fillClasses: Record<BudgetLevel, string> = {
   ok: "bg-primary",
   warning: "bg-warning-fill",
@@ -60,10 +68,10 @@ export function BudgetMeter({
       aria-valuemax={100}
       aria-valuenow={shown}
       aria-valuetext={budgetLabel(spent, amount)}
-      className="h-2 overflow-hidden rounded-full bg-surface-muted"
+      className={meterTrackClasses}
     >
       <div
-        className={cn("h-full rounded-full", fillClasses[level])}
+        className={cn(meterFillClasses, fillClasses[level])}
         style={{ width: `${shown}%` }}
       />
     </div>

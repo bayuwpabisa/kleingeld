@@ -115,6 +115,7 @@ function ToastItem({ toast }: { toast: CurrentToast }) {
 
   return (
     // data-toast: while shown, the page keeps room for it (app/globals.css).
+    // High contrast repaints its fill as the page's: a border frames it.
     <div
       ref={ref}
       data-toast
@@ -122,7 +123,7 @@ function ToastItem({ toast }: { toast: CurrentToast }) {
       onMouseLeave={() => setPaused(false)}
       onFocus={handleFocus}
       onBlur={handleBlur}
-      className="pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-xl bg-fg py-2 pr-2 pl-4 text-sm text-canvas shadow-overlay lg:w-auto"
+      className="pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-xl bg-fg py-2 pr-2 pl-4 text-sm text-canvas shadow-overlay lg:w-auto forced-colors:border"
     >
       <p className="min-w-0 flex-1 py-1">{toast.message}</p>
       {toast.actionLabel && (
