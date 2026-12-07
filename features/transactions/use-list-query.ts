@@ -22,6 +22,16 @@ type NavigateOptions = {
 };
 
 /**
+ * The query in the address bar right now. Changes build on this, not on the
+ * render's `query`: `useSearchParams` catches up with a history write only
+ * at the next render, so a second change in between (a chip clicked as the
+ * debounced search lands) would drop the first one. Event handlers only.
+ */
+function currentQuery(): TransactionListQuery {
+  return parseListQuery(new URLSearchParams(window.location.search));
+}
+
+/**
  * The transactions list's query, kept in the page's URL so it survives a
  * reload and can be shared. Changes go through the browser's history API,
  * which Next.js syncs with `useSearchParams`, so changing a filter needs no
@@ -47,32 +57,27 @@ export function useListQuery() {
   /** Narrows the list; any change of filter starts again at page 1. */
   const setFilters = useCallback(
     (filters: Partial<TransactionFilters>, options?: NavigateOptions) =>
-      navigate({ ...query, ...filters, page: 1 }, options),
-    [navigate, query],
+      navigate({ ...currentQuery(), ...filters, page: 1 }, options),
+    [navigate],
   );
 
   const setSort = useCallback(
     (sorting: { sort: TransactionSort; order: SortOrder }) =>
-      navigate({ ...query, ...sorting, page: 1 }),
-    [navigate, query],
+      navigate({ ...currentQuery(), ...sorting, page: 1 }),
+    [navigate],
   );
 
   const setPage = useCallback(
     (page: number, options?: NavigateOptions) =>
-      navigate({ ...query, page }, options),
-    [navigate, query],
+      navigate({ ...currentQuery(), page }, options),
+    [navigate],
   );
 
   /** "Hapus filter": every filter off, the chosen order stays. */
-  const clearFilters = useCallback(
-    () =>
-      navigate({
-        ...DEFAULT_LIST_QUERY,
-        sort: query.sort,
-        order: query.order,
-      }),
-    [navigate, query],
-  );
+  const clearFilters = useCallback(() => {
+    const { sort, order } = currentQuery();
+    navigate({ ...DEFAULT_LIST_QUERY, sort, order });
+  }, [navigate]);
 
   return { query, setFilters, setSort, setPage, clearFilters };
 }
