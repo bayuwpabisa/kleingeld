@@ -7,8 +7,8 @@
  * in docs/plans/2026-11-21-a11y-security-audit.md, A3). Next and React put
  * inline scripts in the HTML (flight data, Suspense reveal, the theme
  * script), hence `'unsafe-inline'` for scripts; inline `style` attributes
- * (meters, charts) need it for styles. A new inline script or a resource
- * from another origin must be allowed here, or the browser blocks it.
+ * (meters, charts) need it for styles. A resource from another origin, or
+ * `eval`/`new Function`, must be allowed here, or the browser blocks it.
  * HSTS comes from Vercel; `upgrade-insecure-requests` is left out, as it
  * would add nothing (one origin, relative URLs, HTTPS forced by HSTS).
  */

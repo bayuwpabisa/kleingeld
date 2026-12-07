@@ -28,9 +28,10 @@ What v0.3 contains so far:
 - [x] Recurring bills and installments: what is still to pay this month (late months first, marked with an icon and text), what is paid, and each installment's progress and what is left; months are paid in order, so a missed month stays late until it is paid
 - [x] Mark a bill as paid, with an amount that can differ from the bill's (an electricity bill changes every month): the payment is an expense transaction linked to that month, so it counts in the budgets and charts, and deleting it makes the month unpaid again; both can be undone
 - [x] Create, change and delete bills in a dialog; undoing a delete brings back the same bill with its late months and payments
-- [x] 1,129 tests with Jest, React Testing Library and jest-axe
+- [x] 1,182 tests with Jest, React Testing Library and jest-axe
 - [x] Performance audit with Lighthouse: budgets for every page, checked on every pull request for the public pages; the charts' code loads only on the dashboard (see [Performance](#performance))
-- [ ] Accessibility audit
+- [x] Accessibility audit (WCAG 2.2 AA): axe on every page and dialog, keyboard, reflow, high contrast; the issues found are fixed (see [Accessibility and security](#accessibility-and-security))
+- [x] Content Security Policy and security headers on every response, and a cross-browser check in Chrome, Edge and Firefox
 
 What v0.2 contains:
 
@@ -227,6 +228,46 @@ The measurements, the rules and the rejected changes are in [the performance pla
 - **Fonts and images.** Geist is loaded with `next/font`, so it is self-hosted from the build and causes no layout shift. The app has no raster images (the landing page's preview is HTML), so `next/image` has nothing to optimise.
 - **Caching.** Files under `/_next/static` are served with `public, max-age=31536000, immutable`, and the landing page is fully static. The signed-in pages use Partial Prerendering: the shell is prerendered and the user's data is streamed on each request, with `private, no-store`. There is no `revalidate` or `"use cache"` for user data, because it belongs to one user and changes with every edit; in the browser TanStack Query keeps it for 30 s (categories for 5 minutes), and every change refetches what it touches. The API sends no public cache headers, so no shared cache keeps one user's data.
 - **Bundle size** can be checked with `npx next analyze` (the treemap of each route's JavaScript).
+
+## Accessibility and security
+
+### Accessibility
+
+The target is WCAG 2.2 AA. Checked in December 2026 on a production build:
+
+- **Automated.** 35 component test files run jest-axe. In the browser, axe-core ran on every page (landing, sign-in, dashboard, transactions, the add and edit pages, budgets, bills, settings, the 404 page) at 390, 1024 and 1440 px in light and dark, both signed in and signed out, and with each of the 11 dialogs open: 138 combinations, 0 violations. Text axe could not judge (amounts, chart axes) was measured by hand: at least 5.3:1 in light and 6.5:1 in dark.
+- **Keyboard.** Walked with Tab through the dashboard, transactions, budgets and bills at 390 and 1440 px and settings at 390 px: the order follows the visual order, every stop has a visible ring, and none ends up under the bottom nav. The skip link jumps to the content, Esc closes each dialog and returns focus to the button that opened it, and chart bars are reached with the arrow keys.
+- **Reflow and preferences.** No horizontal scrolling at 320 px or at 200% zoom; animations stop with `prefers-reduced-motion`; with forced colours (Windows high contrast) meters, buttons, selected options, dialogs and toasts keep a visible outline (checked by emulation in Chrome).
+
+Fixed during the audit:
+
+- The 404 page was Next.js's English default, without a `main` landmark or a way back; it is now an Indonesian page with links to the home page and the dashboard.
+- Recharts put eight unnamed tab stops into the dashboard charts; fixed by its 3.11.3 release.
+- In high contrast, meters, legend swatches, filled buttons and the active nav item disappeared, because they were made of a background colour alone.
+- After a delete, focus fell back to the top of the page, and the "Urungkan" toast closed after 4 seconds, often before a keyboard or screen reader user could reach it. Focus now moves to the item in the deleted one's place, and a toast with an action stays until it is closed or replaced (toasts without an action still close after 4 seconds).
+
+Not checked yet: a screen reader (NVDA), Windows high contrast itself (only emulated), Safari, and real phones.
+
+### Browsers
+
+The main flows (sign in, dashboard and chart tables, add, edit, filter, delete and undo a transaction, change a budget, pay a bill and undo, sign out) ran automatically in Chrome 158 and Edge 158 at 390 and 1440 px in light and dark: every step passed, with no CSP violations and no console errors, and screenshots of both browsers matched apart from the native date picker icon and the demo data (which is random on each reset). This run found one bug, now fixed: a filter changed in the same moment as the search landed in the URL dropped the search. Firefox was checked by hand with the same flows. Its responsive design mode with touch simulation does not open the date picker, which the same page does in a normal window, and draws the native `<select>` list as a desktop popup; real phones show their own pickers. Safari has not been checked (no access on Windows).
+
+### Security headers
+
+Every response carries these headers, set in [lib/security-headers.ts](lib/security-headers.ts) and applied by `headers()` in [next.config.ts](next.config.ts), which also drops `X-Powered-By`:
+
+| Header | Value |
+|---|---|
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` (plus `'unsafe-eval'` in development, which React uses for debugging) |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` (transaction filters in the URL stay on this site) |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), browsing-topics=()` |
+| `X-Frame-Options` | `DENY` |
+| `Cross-Origin-Opener-Policy` | `same-origin` |
+
+`Strict-Transport-Security` comes from Vercel. Zod is set to `jitless`, so it never tries `eval` (which the policy blocks). The Lighthouse check in CI fails a pull request on any console error, which includes a CSP violation on the public pages.
+
+**Why the policy allows inline scripts.** Next.js and React put inline scripts in the HTML (the page data, the Suspense reveal, the theme script that prevents a flash on load). Allowing only those would take a nonce, and a nonce must be new on every request. Both options were built and measured before choosing. With a nonce, every page is rendered per request: the landing page is no longer a static file, the signed-in pages lose their prerendered shell, and moving between pages was 110–160 ms slower in a throttled local test. Subresource integrity cannot hash inline scripts at all. So the policy is static and allows inline scripts: it still limits where scripts, styles, images, connections, forms and frames may come from, but it would not stop an injected inline script. The app renders no HTML from users (React escapes all text), which keeps that risk small. The measurements are in [the audit plan](docs/plans/2026-11-21-a11y-security-audit.md) (in Indonesian).
 
 ## Scripts
 
