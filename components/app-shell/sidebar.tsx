@@ -11,13 +11,18 @@ import { isActivePath, navItems } from "./nav-items";
 /**
  * Desktop navigation (lg and up), fixed on the left (DESIGN.md, Navigasi).
  * The active item is not marked by the soft background alone (1.09:1): it
- * also gets primary text, a heavier icon and a 3px bar.
+ * also gets primary text, a heavier icon and a 3px bar (`Highlight` in high
+ * contrast, where backgrounds are painted as the page's).
  * `account` sits at the bottom: the signed-in user and "Keluar". The layout
  * passes it in, so this component stays free of auth code.
+ * `data-sidebar` moves the desktop toast to the right of it (app/globals.css).
  */
 export function Sidebar({ account }: { account?: ReactNode }) {
   return (
-    <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col gap-8 border-r border-border bg-surface px-4 py-6 lg:flex">
+    <aside
+      data-sidebar
+      className="fixed inset-y-0 left-0 hidden w-60 flex-col gap-8 border-r border-border bg-surface px-4 py-6 lg:flex"
+    >
       <Link href="/dashboard" className="self-start rounded-lg px-2">
         <Logo />
       </Link>
@@ -62,7 +67,7 @@ function SidebarLinks({ pathname }: { pathname: string | null }) {
               {active && (
                 <span
                   aria-hidden
-                  className="absolute inset-y-2 left-0 w-0.75 rounded-full bg-primary"
+                  className="absolute inset-y-2 left-0 w-0.75 rounded-full bg-primary forced-colors:bg-[Highlight]"
                 />
               )}
               <NavLinkIcon

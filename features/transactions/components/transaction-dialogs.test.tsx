@@ -123,6 +123,33 @@ function setup() {
 
 const table = () => screen.getByRole("table", { name: "Daftar transaksi" });
 
+/** Three rows, newest first: Pertama, Kedua, Ketiga. */
+function threeRows() {
+  server = ["Pertama", "Kedua", "Ketiga"].map((note, index) =>
+    toDto(`00000000-0000-4000-8000-00000000010${index}`, {
+      type: "expense",
+      categoryId: MAKAN,
+      amount: 10_000 * (index + 1),
+      date: `2026-11-0${3 - index}`,
+      note,
+    }),
+  );
+}
+
+/**
+ * The focus moves a frame after the row goes. 1 s is plenty, and a failure
+ * then reads as one (waitFor's 5 s equals the test's own limit).
+ */
+const expectFocusOn = (element: () => HTMLElement) =>
+  waitFor(() => expect(element()).toHaveFocus(), { timeout: 1000 });
+
+async function confirmDelete() {
+  const dialog = await screen.findByRole("dialog", {
+    name: "Hapus transaksi ini?",
+  });
+  await userEvent.click(within(dialog).getByRole("button", { name: "Hapus" }));
+}
+
 describe("transaction dialogs (desktop)", () => {
   it("adds a transaction from the header button", async () => {
     setup();
@@ -231,6 +258,67 @@ describe("transaction dialogs (desktop)", () => {
     expect(
       screen.queryByRole("dialog", { name: "Ubah transaksi" }),
     ).not.toBeInTheDocument();
+  });
+
+  // The row that held the focus is gone after a delete; without a new place
+  // the focus fell to the page and Tab started over (audit F4).
+  describe("focus after a delete", () => {
+    it("goes to Ubah of the row now in the deleted one's place", async () => {
+      threeRows();
+      setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Kedua" }),
+      );
+      await confirmDelete();
+
+      await expectFocusOn(() =>
+        screen.getByRole("button", { name: "Ubah Ketiga" }),
+      );
+    });
+
+    it("goes to the row before when the last row went", async () => {
+      threeRows();
+      setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Ketiga" }),
+      );
+      await confirmDelete();
+
+      await expectFocusOn(() =>
+        screen.getByRole("button", { name: "Ubah Kedua" }),
+      );
+    });
+
+    it("goes to the empty list's Tambah transaksi when no row is left", async () => {
+      setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Makan siang" }),
+      );
+      await confirmDelete();
+
+      await expectFocusOn(() =>
+        screen.getByRole("link", { name: "Tambah transaksi" }),
+      );
+    });
+
+    it("works the same after deleting from the edit form", async () => {
+      threeRows();
+      setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Ubah Kedua" }),
+      );
+      const form = await screen.findByRole("dialog", {
+        name: "Ubah transaksi",
+      });
+      await userEvent.click(
+        await within(form).findByRole("button", { name: "Hapus transaksi" }),
+      );
+      await confirmDelete();
+
+      await expectFocusOn(() =>
+        screen.getByRole("button", { name: "Ubah Ketiga" }),
+      );
+    });
   });
 
   it("has no axe violations in the open form", async () => {

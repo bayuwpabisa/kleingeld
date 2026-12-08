@@ -1,16 +1,21 @@
 "use client";
 
 import { CircleCheck, ReceiptText, WifiOff } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { summaryFrameClasses, SummaryItem } from "@/components/summary-item";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Money } from "@/components/ui/money";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  meterFillClasses,
+  meterTrackClasses,
+} from "@/features/budgets/components/budget-meter";
 import { balanceSize } from "@/features/dashboard/balance-size";
 import { summaryLayout } from "@/features/transactions/summary-layout";
 import { cn } from "@/lib/cn";
+import { useFocusAfterDelete } from "@/lib/use-focus-after-delete";
 import type { BillStatus } from "@/schemas/bill";
 
 import { useBills } from "../api/use-bills";
@@ -69,10 +74,57 @@ function focusAfterPayment(billId: string, bills: readonly BillStatus[]) {
   return null;
 }
 
-function BillsContent({ today }: { today: string }) {
-  const { data, isError, isFetching, fetchStatus, refetch } = useBills(today);
-  useFocusAfterPayment(data, focusAfterPayment);
+const NO_IDS: readonly string[] = [];
 
+/** The sections a bill's name shows in; an installment shows in two. */
+type BillPlace = "belum-dibayar" | "sudah-dibayar" | "cicilan";
+
+/**
+ * A name's `data-focus-id`: its section and bill, so each of an
+ * installment's two names is its own, and a delete goes on from the one that
+ * opened the form.
+ */
+const focusKey = (place: BillPlace, billId: string) => `${place}:${billId}`;
+
+/** Every name's focusKey, in screen order. */
+function screenOrder({ unpaid, paidThisMonth, installments }: BillSections) {
+  return [
+    ...unpaid.map((bill) => focusKey("belum-dibayar", bill.id)),
+    ...paidThisMonth.map((bill) => focusKey("sudah-dibayar", bill.id)),
+    ...installments.map((bill) => focusKey("cicilan", bill.id)),
+  ];
+}
+
+function BillsContent({ today }: { today: string }) {
+  const bills = useBills(today);
+  useFocusAfterPayment(bills.data, focusAfterPayment);
+  const content = useRef<HTMLDivElement>(null);
+  const { deleting, deleted, clearDeleted } = useBillEditor();
+  useFocusAfterDelete({
+    ids: bills.data ? screenOrder(billSections(bills.data)) : NO_IDS,
+    deletedId: deleted,
+    onHandled: clearDeleted,
+    container: content,
+    // The confirmation stays open until the bills have loaded again.
+    paused: deleting !== null,
+  });
+
+  // `contents`: a box to search for the next bill (or the empty page's
+  // button) that adds nothing to the layout.
+  return (
+    <div ref={content} className="contents">
+      <BillsState bills={bills} today={today} />
+    </div>
+  );
+}
+
+function BillsState({
+  bills: { data, isError, isFetching, fetchStatus, refetch },
+  today,
+}: {
+  bills: ReturnType<typeof useBills>;
+  today: string;
+}) {
   if (data) {
     if (data.length === 0) {
       return (
@@ -258,7 +310,7 @@ function BillSection({
   skeleton,
   listClassName = "divide-y divide-border",
 }: {
-  id: string;
+  id: BillPlace;
   title: string;
   busy: boolean;
   empty: string;
@@ -290,27 +342,33 @@ function BillSection({
 /**
  * A bill's name as the heading of its row or card, and the button that opens
  * "Ubah tagihan" (the row also gets a Bayar button, so the name is the
- * button rather than the whole row). `nameId` sits on the name alone, for a
- * meter named after the bill; `buttonId` on the button.
+ * button rather than the whole row). `place` is the section it shows in.
+ * `nameId` sits on the name alone, for a meter named after the bill;
+ * `buttonId` on the button.
  */
 function BillName({
   bill,
+  place,
   nameId,
   buttonId,
 }: {
   bill: BillStatus;
+  place: BillPlace;
   nameId?: string;
   buttonId?: string;
 }) {
   const { openEdit } = useBillEditor();
+  const key = focusKey(place, bill.id);
   return (
     <h3 className="min-w-0 font-medium">
       <button
         id={buttonId}
         type="button"
+        // Takes the focus when the name next to it on screen is deleted.
+        data-focus-id={key}
         aria-label={`Ubah tagihan ${bill.name}`}
         title={bill.name}
-        onClick={() => openEdit(bill)}
+        onClick={() => openEdit(bill, key)}
         className="block max-w-full truncate text-left hover:underline"
       >
         <span id={nameId}>{bill.name}</span>
@@ -326,7 +384,7 @@ function UnpaidRow({ bill, today }: { bill: BillStatus; today: string }) {
   return (
     <BillRow
       date={next.dueDate}
-      name={<BillName bill={bill} />}
+      name={<BillName bill={bill} place="belum-dibayar" />}
       amount={bill.amount}
       action={<PayButton bill={bill} id={payButtonId(bill.id)} />}
       note={<UnpaidNote bill={bill} today={today} />}
@@ -341,7 +399,13 @@ function PaidRow({ bill, today }: { bill: BillStatus; today: string }) {
   return (
     <BillRow
       date={month.dueDate}
-      name={<BillName bill={bill} buttonId={paidNameId(bill.id)} />}
+      name={
+        <BillName
+          bill={bill}
+          place="sudah-dibayar"
+          buttonId={paidNameId(bill.id)}
+        />
+      }
       amount={month.payment.amount}
       note={<p className="truncate text-fg-muted">{paidNote(bill, today)}</p>}
     />
@@ -367,7 +431,7 @@ function InstallmentCard({ bill, today }: { bill: BillStatus; today: string }) {
   return (
     <li className={installmentCardClasses}>
       <div className="flex h-6 items-center justify-between gap-3">
-        <BillName bill={bill} nameId={nameId} />
+        <BillName bill={bill} place="cicilan" nameId={nameId} />
         <p className="flex shrink-0 items-center gap-1 text-sm text-fg-muted">
           {paidOff && (
             <CircleCheck
@@ -386,10 +450,10 @@ function InstallmentCard({ bill, today }: { bill: BillStatus; today: string }) {
         aria-valuemax={100}
         aria-valuenow={progress.percent}
         aria-valuetext={label}
-        className="h-2 overflow-hidden rounded-full bg-surface-muted"
+        className={meterTrackClasses}
       >
         <div
-          className="h-full rounded-full bg-primary"
+          className={cn(meterFillClasses, "bg-primary")}
           style={{ width: `${progress.percent}%` }}
         />
       </div>

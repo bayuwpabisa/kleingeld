@@ -108,6 +108,8 @@ export function TransactionRow({
         <Link
           href={`/transactions/${transaction.id}/edit`}
           onClick={onClick}
+          // Takes the focus when a row next to it is deleted.
+          data-focus-id={transaction.id}
           className={`${ROW} -mx-2 rounded-lg px-2 hover:bg-surface-muted`}
         >
           {content}

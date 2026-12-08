@@ -44,6 +44,9 @@ export function DemoSignInButton({
     // A session that ended without "Keluar" may have left another user's
     // data in the cache; the demo starts clean.
     queryClient.clear();
+    // Also without that user's toast (a toast with an action stays until
+    // closed).
+    toast.dismiss();
     // Stays busy until the next page replaces this one.
     router.replace(next);
   }

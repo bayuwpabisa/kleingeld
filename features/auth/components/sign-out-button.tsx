@@ -33,6 +33,8 @@ export function SignOutButton({ appearance = "button" }: SignOutButtonProps) {
     }
     // The cached API data belongs to this user; the next one must not see it.
     queryClient.clear();
+    // So does a toast's Urungkan (a toast with an action stays until closed).
+    toast.dismiss();
     router.replace("/");
     // Drops the signed-in pages from the client router cache.
     router.refresh();

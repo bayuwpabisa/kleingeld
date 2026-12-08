@@ -8,13 +8,18 @@ import { ApiError, apiFetch } from "@/lib/api/client";
 import type { CategoryDto } from "@/schemas/category";
 import type { TransactionDto } from "@/schemas/transaction";
 import { renderWithProviders } from "@/test/render-with-providers";
+import { PHONE_WIDTH, setViewportWidth } from "@/test/viewport";
 
 import { EditTransactionScreen } from "./edit-transaction-screen";
 import { NewTransactionScreen } from "./new-transaction-screen";
+import { TransactionList } from "./transaction-list";
 
 jest.mock("next/navigation", () => ({
   useRouter: jest.fn(),
   useParams: jest.fn(),
+  // The list (last test) reads its query from the URL: none here.
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/transactions",
 }));
 jest.mock("@/lib/api/client", () => ({
   ...jest.requireActual("@/lib/api/client"),
@@ -230,5 +235,93 @@ describe("EditTransactionScreen", () => {
     const { container } = renderWithProviders(<EditTransactionScreen />);
     await screen.findByRole("button", { name: "Hapus transaksi" });
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+// Phones delete on this page, then go back to the list, which Next kept
+// hidden (<Activity>). The row that was opened is gone, so the list moves
+// the focus to the row in its place (audit F4).
+describe("back on the phone list after a delete", () => {
+  const row = (id: string, note: string, date: string): TransactionDto => ({
+    ...existing,
+    id,
+    note,
+    date,
+  });
+  let rows: TransactionDto[];
+
+  beforeEach(() => {
+    setViewportWidth(PHONE_WIDTH);
+    rows = [
+      row("0b6e5f00-0000-4000-8000-000000000010", "Pertama", "2026-11-03"),
+      { ...existing, note: "Kedua", date: "2026-11-02" },
+      row("0b6e5f00-0000-4000-8000-000000000012", "Ketiga", "2026-11-01"),
+    ];
+    fetchApi.mockImplementation(async (path, init) => {
+      if (path === "/api/categories") return categories;
+      if (path.startsWith("/api/transactions/summary")) {
+        const total = rows.reduce((sum, t) => sum + t.amount, 0);
+        return {
+          income: { total: 0, count: 0 },
+          expense: { total, count: rows.length },
+          balance: -total,
+        };
+      }
+      if (init?.method === "DELETE") {
+        rows = rows.filter((t) => t.id !== existing.id);
+        return undefined;
+      }
+      if (path === `/api/transactions/${existing.id}`) {
+        const found = rows.find((t) => t.id === existing.id);
+        // Like the API: gone after the delete.
+        if (!found) {
+          throw new ApiError({ status: 404, code: "not_found", message: "x" });
+        }
+        return found;
+      }
+      // The list: "/api/transactions", with or without a query string.
+      if (/^\/api\/transactions(\?|$)/.test(path)) {
+        return { data: rows, page: 1, pageSize: 20, total: rows.length };
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+  });
+
+  function pages(list: "visible" | "hidden", edit: "visible" | "hidden") {
+    return (
+      <>
+        <Activity mode={list}>
+          <TransactionList />
+        </Activity>
+        <Activity mode={edit}>
+          <EditTransactionScreen />
+        </Activity>
+      </>
+    );
+  }
+
+  it("focuses the row now in the deleted one's place", async () => {
+    const { rerender } = renderWithProviders(pages("visible", "hidden"));
+    await screen.findByRole("link", { name: /Kedua/ });
+
+    // Open the row's edit page, delete, and come back.
+    rerender(pages("hidden", "visible"));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Hapus transaksi" }),
+    );
+    const sheet = await screen.findByRole("dialog", {
+      name: "Hapus transaksi ini?",
+    });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Hapus" }));
+    expect(push).toHaveBeenCalledWith("/transactions");
+    rerender(pages("visible", "hidden"));
+
+    await waitFor(
+      () => expect(screen.getByRole("link", { name: /Ketiga/ })).toHaveFocus(),
+      { timeout: 1000 },
+    );
+    expect(
+      screen.queryByRole("link", { name: /Kedua/ }),
+    ).not.toBeInTheDocument();
   });
 });

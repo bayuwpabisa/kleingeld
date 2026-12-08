@@ -78,13 +78,47 @@ describe("Toast", () => {
   it("stays while focus is inside it", async () => {
     const { user, status } = setup();
 
-    await user.click(screen.getByRole("button", { name: "Hapus" }));
+    await user.click(screen.getByRole("button", { name: "Simpan" }));
     act(() => {
-      screen.getByRole("button", { name: "Urungkan" }).focus();
+      screen.getByRole("button", { name: "Tutup" }).focus();
     });
     wait(10_000);
 
+    expect(status).toHaveTextContent("Transaksi disimpan");
+  });
+
+  // WCAG 2.2.1: an action that disappears after 4 seconds cannot be reached
+  // in time from the keyboard or a screen reader (audit F4).
+  it("keeps a toast with an action until it is closed", async () => {
+    const { user, status } = setup();
+
+    await user.click(screen.getByRole("button", { name: "Hapus" }));
+    wait(60_000);
     expect(status).toHaveTextContent("Transaksi dihapus");
+
+    await user.click(screen.getByRole("button", { name: "Tutup" }));
+    expect(status).toBeEmptyDOMElement();
+  });
+
+  // `data-toast` makes the page keep room for the toast (app/globals.css):
+  // one that stays covered the focused "Muat lebih banyak" on phones (F4, R2).
+  it("marks the shown toast so the page keeps room for it", async () => {
+    const { user, status } = setup();
+    expect(status.querySelector("[data-toast]")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Hapus" }));
+
+    expect(status.firstElementChild).toHaveAttribute("data-toast");
+  });
+
+  it("hides a toast without an action after 4 seconds, also after one with an action", async () => {
+    const { user, status } = setup();
+
+    await user.click(screen.getByRole("button", { name: "Hapus" }));
+    await user.click(screen.getByRole("button", { name: "Simpan" }));
+    wait(4000);
+
+    expect(status).toBeEmptyDOMElement();
   });
 
   it("runs the action and closes when Urungkan is pressed", async () => {

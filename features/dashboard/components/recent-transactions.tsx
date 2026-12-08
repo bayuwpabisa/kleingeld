@@ -2,7 +2,12 @@
 
 import { Plus, ReceiptText, WifiOff } from "lucide-react";
 import Link from "next/link";
-import type { MouseEvent, ReactNode } from "react";
+import {
+  useRef,
+  type MouseEvent,
+  type ReactNode,
+  type RefCallback,
+} from "react";
 
 import { buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,6 +16,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTransactions } from "@/features/transactions/api/use-transactions";
 import { TransactionRow } from "@/features/transactions/components/transaction-groups";
+import { useFocusAfterTransactionDelete } from "@/features/transactions/components/use-focus-after-transaction-delete";
 import { shortDate } from "@/lib/date";
 import { useAppDispatch } from "@/lib/store/hooks";
 import { editorOpened } from "@/lib/store/transaction-editor-slice";
@@ -30,6 +36,13 @@ export function RecentTransactions({ today }: { today: string }) {
   const dispatch = useAppDispatch();
   const { data, isError, isFetching, fetchStatus, refetch } =
     useTransactions(RECENT_QUERY);
+  // After a delete from the dialog, the row in its place gets the focus;
+  // with no row left, "Lihat semua" (the card's first control).
+  const cardRef = useRef<HTMLElement>(null);
+  useFocusAfterTransactionDelete(
+    data?.data.map((transaction) => transaction.id) ?? [],
+    cardRef,
+  );
 
   // A row is a link to the edit page, which phones follow. On desktop the
   // form opens as a dialog over the dashboard instead, like everywhere
@@ -98,7 +111,12 @@ export function RecentTransactions({ today }: { today: string }) {
   }
 
   return (
-    <RecentTransactionsFrame busy={isFetching}>
+    <RecentTransactionsFrame
+      cardRef={(element) => {
+        cardRef.current = element;
+      }}
+      busy={isFetching}
+    >
       {content}
     </RecentTransactionsFrame>
   );
@@ -114,14 +132,17 @@ export function RecentTransactionsSkeleton() {
 }
 
 function RecentTransactionsFrame({
+  cardRef,
   busy,
   children,
 }: {
+  cardRef?: RefCallback<HTMLElement>;
   busy: boolean;
   children: ReactNode;
 }) {
   return (
     <Card
+      ref={cardRef}
       as="section"
       aria-labelledby={HEADING_ID}
       aria-busy={busy}

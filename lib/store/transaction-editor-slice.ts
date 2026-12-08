@@ -10,11 +10,17 @@ type TransactionEditorState = {
   editor: { mode: "closed" } | EditorTarget;
   /** The transaction waiting for "Hapus transaksi ini?", if any. */
   deleteId: string | null;
+  /**
+   * The transaction just deleted, until the list that showed it has moved
+   * the focus to the row in its place (lib/use-focus-after-delete.ts).
+   */
+  deletedId: string | null;
 };
 
 const initialState: TransactionEditorState = {
   editor: { mode: "closed" },
   deleteId: null,
+  deletedId: null,
 };
 
 const transactionEditorSlice = createSlice({
@@ -35,9 +41,24 @@ const transactionEditorSlice = createSlice({
     deleteClosed(state) {
       state.deleteId = null;
     },
+    /** Hapus pressed (dialog or phone sheet): the confirmation closes. */
+    deleteConfirmed(state, action: PayloadAction<string>) {
+      state.deleteId = null;
+      state.deletedId = action.payload;
+    },
+    /** The focus has moved, or no list shown had the row. */
+    deletedHandled(state, action: PayloadAction<string>) {
+      if (state.deletedId === action.payload) state.deletedId = null;
+    },
   },
 });
 
 export const transactionEditorReducer = transactionEditorSlice.reducer;
-export const { editorOpened, editorClosed, deleteRequested, deleteClosed } =
-  transactionEditorSlice.actions;
+export const {
+  editorOpened,
+  editorClosed,
+  deleteRequested,
+  deleteClosed,
+  deleteConfirmed,
+  deletedHandled,
+} = transactionEditorSlice.actions;

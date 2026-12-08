@@ -11,7 +11,7 @@ import type { BillStatus } from "@/schemas/bill";
 
 import { useDeleteBill } from "../api/use-delete-bill";
 import { installmentProgress } from "../bill-schedule";
-import { useBillEditor } from "./bill-editor";
+import { useBillEditor, type BillDelete } from "./bill-editor";
 import { BillForm, KIND_LABELS } from "./bill-form";
 import { PayBillDialog } from "./pay-bill-dialog";
 
@@ -30,6 +30,8 @@ export function BillDialogs({ today }: { today: string }) {
     closePay,
     markPaid,
     requestDelete,
+    markDeleted,
+    clearDeleted,
   } = useBillEditor();
   const remove = useDeleteBill();
 
@@ -52,19 +54,27 @@ export function BillDialogs({ today }: { today: string }) {
             bill={editor.bill}
             onSaved={close}
             onCancel={close}
-            onDelete={() => requestDelete(editor.bill)}
+            onDelete={() =>
+              requestDelete({ bill: editor.bill, from: editor.from })
+            }
           />
         )}
       </Dialog>
 
       <DeleteBillDialog
-        bill={deleting}
+        target={deleting}
         busy={remove.isPending}
         onClose={closeDelete}
-        onConfirm={(bill) =>
+        onConfirm={({ bill, from }) => {
+          // Once its names are gone, the name after the one that opened the
+          // form gets the focus.
+          markDeleted(from);
           // The toast (with Urungkan, or why it failed) comes from the hook.
-          remove.mutate(bill.id, { onSettled: closeDelete })
-        }
+          remove.mutate(bill.id, {
+            onError: clearDeleted,
+            onSettled: closeDelete,
+          });
+        }}
       />
 
       <PayBillDialog
@@ -128,16 +138,17 @@ function billSummary(bill: BillStatus): string {
  * follows offers Urungkan, which brings the same bill back.
  */
 function DeleteBillDialog({
-  bill,
+  target,
   busy,
   onClose,
   onConfirm,
 }: {
-  bill: BillStatus | null;
+  target: BillDelete | null;
   busy: boolean;
   onClose: () => void;
-  onConfirm: (bill: BillStatus) => void;
+  onConfirm: (target: BillDelete) => void;
 }) {
+  const bill = target?.bill ?? null;
   return (
     <Dialog
       open={bill !== null}
@@ -174,9 +185,9 @@ function DeleteBillDialog({
         <Button
           variant="danger"
           busy={busy}
-          disabled={bill === null}
+          disabled={target === null}
           onClick={() => {
-            if (bill) onConfirm(bill);
+            if (target) onConfirm(target);
           }}
         >
           Hapus

@@ -176,14 +176,21 @@ function TrendTooltip({
       <p className="font-medium">{monthLabel(row.month)}</p>
       <dl className="mt-2 grid grid-cols-[auto_auto] items-center gap-x-4 gap-y-1">
         <dt className="flex items-center gap-2 text-fg-muted">
-          <span aria-hidden className="size-2.5 rounded-sm bg-chart-income" />
+          {/* Swatches keep their colours in high contrast, like the bars. */}
+          <span
+            aria-hidden
+            className="size-2.5 rounded-sm bg-chart-income forced-color-adjust-none"
+          />
           Pemasukan
         </dt>
         <dd className="text-right">
           <Money amount={row.income} />
         </dd>
         <dt className="flex items-center gap-2 text-fg-muted">
-          <span aria-hidden className="size-2.5 rounded-sm bg-chart-expense" />
+          <span
+            aria-hidden
+            className="size-2.5 rounded-sm bg-chart-expense forced-color-adjust-none"
+          />
           Pengeluaran
         </dt>
         <dd className="text-right">

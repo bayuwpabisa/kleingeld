@@ -3,7 +3,7 @@
 import type { FetchStatus } from "@tanstack/react-query";
 import { Plus, ReceiptText, SearchX, WifiOff } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { Button, buttonClasses } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -24,6 +24,7 @@ import { TransactionListSkeleton } from "./transaction-list-skeleton";
 import { TransactionSummary } from "./transaction-summary";
 import { TransactionTable } from "./transaction-table";
 import { TransactionToolbar } from "./transaction-toolbar";
+import { useFocusAfterTransactionDelete } from "./use-focus-after-transaction-delete";
 
 type ListControls = ReturnType<typeof useListQuery>;
 
@@ -111,8 +112,15 @@ function DesktopList({ controls, emptyMessage }: ListProps) {
   const first = data ? (data.page - 1) * data.pageSize + 1 : 0;
   const last = data ? first + data.data.length - 1 : 0;
 
+  const listRef = useRef<HTMLDivElement>(null);
+  useFocusAfterTransactionDelete(
+    data?.data.map((transaction) => transaction.id) ?? [],
+    listRef,
+  );
+
   return (
     <ListState
+      ref={listRef}
       query={query}
       total={data?.total}
       shown={data !== undefined && !pastTheEnd}
@@ -159,8 +167,17 @@ function PhoneList({ controls, emptyMessage }: ListProps) {
   const rows = data?.pages.flatMap((page) => page.data) ?? [];
   const total = data?.pages.at(-1)?.total;
 
+  // Phones delete on the edit page; this list moves the focus once it shows
+  // again (it stays hidden meanwhile, see use-focus-after-delete.ts).
+  const listRef = useRef<HTMLDivElement>(null);
+  useFocusAfterTransactionDelete(
+    rows.map((transaction) => transaction.id),
+    listRef,
+  );
+
   return (
     <ListState
+      ref={listRef}
       query={query}
       total={total}
       shown={data !== undefined}
@@ -201,6 +218,7 @@ function PhoneList({ controls, emptyMessage }: ListProps) {
  * transactions the filters found.
  */
 function ListState({
+  ref,
   query,
   total,
   shown,
@@ -213,6 +231,8 @@ function ListState({
   emptyMessage,
   children,
 }: {
+  /** The list's element, for moving the focus after a delete. */
+  ref: Ref<HTMLDivElement>;
   query: TransactionListQuery;
   total: number | undefined;
   /** The data is there and may be drawn. */
@@ -234,6 +254,7 @@ function ListState({
 
   return (
     <div
+      ref={ref}
       data-testid="transaction-list"
       aria-busy={isFetching}
       className={cn("transition-opacity", isPlaceholderData && "opacity-60")}

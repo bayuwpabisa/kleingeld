@@ -16,8 +16,11 @@ const base =
 
 // Hover sits behind `not-disabled:` so a disabled button does not react.
 // (`enabled:` would also skip links styled with `buttonClasses`.)
+// Filled buttons get a border in high contrast (`forced-colors`), where their
+// fill is painted as the page's background.
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-primary text-on-primary not-disabled:hover:bg-primary-hover",
+  primary:
+    "bg-primary text-on-primary not-disabled:hover:bg-primary-hover forced-colors:border",
   secondary:
     "border border-border-strong bg-surface text-fg not-disabled:hover:bg-surface-muted",
   // Text-only buttons. quiet-primary: "Daftar" in the demo banner.
@@ -26,7 +29,8 @@ const variants: Record<ButtonVariant, string> = {
   "quiet-primary": "text-primary not-disabled:hover:bg-surface-muted",
   "quiet-danger": "text-danger not-disabled:hover:bg-surface-muted",
   // Only for the confirm button in a delete dialog.
-  danger: "bg-danger text-on-danger not-disabled:hover:brightness-95",
+  danger:
+    "bg-danger text-on-danger not-disabled:hover:brightness-95 forced-colors:border",
 };
 
 // md is 44px on mobile and 40px from lg up (DESIGN.md, Ukuran kontrol).

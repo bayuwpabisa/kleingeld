@@ -23,6 +23,14 @@ type BudgetEditor = {
   /** From the form: the form closes and the confirmation opens. */
   requestDelete: (budget: BudgetStatus) => void;
   closeDelete: () => void;
+  /**
+   * The id of the budget being deleted, from the confirmation until the
+   * focus has moved to the card in its place (useFocusAfterDelete), if any.
+   */
+  deleted: string | null;
+  markDeleted: (budgetId: string) => void;
+  /** Forgets it: handled, or the delete failed. */
+  clearDeleted: () => void;
 };
 
 const BudgetEditorContext = createContext<BudgetEditor | null>(null);
@@ -39,9 +47,11 @@ const CLOSED: BudgetEditorState = { mode: "closed" };
 export function BudgetEditorProvider({ children }: { children: ReactNode }) {
   const [editor, setEditor] = useState<BudgetEditorState>(CLOSED);
   const [deleting, setDeleting] = useState<BudgetStatus | null>(null);
+  const [deleted, setDeleted] = useState<string | null>(null);
   useResetOnHide(() => {
     setEditor(CLOSED);
     setDeleting(null);
+    setDeleted(null);
   });
 
   const value: BudgetEditor = {
@@ -55,6 +65,9 @@ export function BudgetEditorProvider({ children }: { children: ReactNode }) {
       setDeleting(budget);
     },
     closeDelete: () => setDeleting(null),
+    deleted,
+    markDeleted: setDeleted,
+    clearDeleted: () => setDeleted(null),
   };
   return <BudgetEditorContext value={value}>{children}</BudgetEditorContext>;
 }

@@ -1,8 +1,9 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRouter } from "next/navigation";
 import { Activity } from "react";
 import { authClient } from "@/lib/auth-client";
+import { showToast } from "@/lib/store/toast-slice";
 import { renderWithProviders } from "@/test/render-with-providers";
 import { DemoSignInButton } from "./demo-sign-in-button";
 
@@ -26,6 +27,28 @@ afterEach(() => jest.clearAllMocks());
 // With cacheComponents, Next hides a page it leaves (<Activity>) and keeps
 // its state: after signing out, /login showed this button still busy.
 describe("DemoSignInButton", () => {
+  // A toast with an action stays until it is closed, so one left by an
+  // earlier session would follow the demo user into the app.
+  it("closes a toast left by the session before", async () => {
+    demo.mockResolvedValue({ data: {}, error: null } as unknown as Result);
+    const { store } = renderWithProviders(<DemoSignInButton />);
+    act(() => {
+      store.dispatch(
+        showToast({
+          message: "Transaksi dihapus",
+          action: { label: "Urungkan", onClick: () => {} },
+        }),
+      );
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Transaksi dihapus");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Masuk dengan akun demo" }),
+    );
+
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
   it("is ready again when its page comes back after signing in", async () => {
     demo.mockResolvedValue({ data: {}, error: null } as unknown as Result);
     const page = (mode: "visible" | "hidden") => (
