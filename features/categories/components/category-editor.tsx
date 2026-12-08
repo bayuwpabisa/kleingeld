@@ -20,6 +20,18 @@ type CategoryEditor = {
   openCreate: (type: TransactionType) => void;
   openEdit: (category: CategoryDto) => void;
   close: () => void;
+  /** The category whose "Hapus kategori ini?" is open, if any. */
+  deleting: CategoryDto | null;
+  openDelete: (category: CategoryDto) => void;
+  closeDelete: () => void;
+  /**
+   * The id of the category being deleted, from the confirmation until the
+   * focus has moved to the row in its place (useFocusAfterDelete), if any.
+   */
+  deleted: string | null;
+  markDeleted: (categoryId: string) => void;
+  /** Forgets it: handled, or the delete failed. */
+  clearDeleted: () => void;
 };
 
 const CategoryEditorContext = createContext<CategoryEditor | null>(null);
@@ -34,13 +46,25 @@ const CLOSED: CategoryEditorState = { mode: "closed" };
  */
 export function CategoryEditorProvider({ children }: { children: ReactNode }) {
   const [editor, setEditor] = useState<CategoryEditorState>(CLOSED);
-  useResetOnHide(() => setEditor(CLOSED));
+  const [deleting, setDeleting] = useState<CategoryDto | null>(null);
+  const [deleted, setDeleted] = useState<string | null>(null);
+  useResetOnHide(() => {
+    setEditor(CLOSED);
+    setDeleting(null);
+    setDeleted(null);
+  });
 
   const value: CategoryEditor = {
     editor,
     openCreate: (type) => setEditor({ mode: "create", type }),
     openEdit: (category) => setEditor({ mode: "edit", category }),
     close: () => setEditor(CLOSED),
+    deleting,
+    openDelete: setDeleting,
+    closeDelete: () => setDeleting(null),
+    deleted,
+    markDeleted: setDeleted,
+    clearDeleted: () => setDeleted(null),
   };
   return (
     <CategoryEditorContext value={value}>{children}</CategoryEditorContext>

@@ -112,7 +112,7 @@ describe("CategorySettings with the server's data", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers to add a category and to change each one", () => {
+  it("offers to add a category and to change or delete each one", () => {
     renderHydrated(CATEGORIES);
     expect(
       within(card())
@@ -123,8 +123,11 @@ describe("CategorySettings with the server's data", () => {
     ).toStrictEqual([
       "Tambah kategori",
       "Ubah kategori Belanja",
+      "Hapus kategori Belanja",
       "Ubah kategori Kopi & jajan",
+      "Hapus kategori Kopi & jajan",
       "Ubah kategori Makan",
+      "Hapus kategori Makan",
     ]);
   });
 

@@ -22,7 +22,10 @@ export function useCreateCategory() {
       toast.show({ message: "Kategori ditambahkan" });
     },
     onSettled() {
-      return queryClient.invalidateQueries({ queryKey: categoryKeys.all });
+      return queryClient.invalidateQueries({
+        queryKey: categoryKeys.all,
+        exact: true,
+      });
     },
   });
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { Pencil, Tags, WifiOff } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Pencil, Tags, Trash2, WifiOff } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { Card } from "@/components/ui/card";
 import { CategoryIcon } from "@/components/ui/category-icon";
@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusAfterDelete } from "@/lib/use-focus-after-delete";
 import type { CategoryDto } from "@/schemas/category";
 import type { TransactionType } from "@/schemas/transaction";
 
@@ -20,6 +21,7 @@ import {
 } from "./category-editor";
 import { CategoryFormDialog } from "./category-form";
 import { CATEGORY_TYPE_OPTIONS } from "./category-types";
+import { DeleteCategoryDialog } from "./delete-category-dialog";
 
 const listName: Record<TransactionType, string> = {
   expense: "Kategori pengeluaran",
@@ -36,7 +38,8 @@ const rowActionClasses =
 /**
  * Pengaturan's Kategori card (wireframe 09): a tab per type and the user's
  * categories of that type, each with its icon and whether it came with the
- * account. "Tambah kategori" and each row's Ubah open the category form.
+ * account. "Tambah kategori" and each row's Ubah open the category form;
+ * Hapus opens "Hapus kategori ini?".
  * The page hands the server's categories to the query cache, so they show
  * at once. The tab is local state: like a filter, it may stay while the page
  * is hidden; it moves to the type of a category just added.
@@ -52,9 +55,10 @@ export function CategorySettings() {
         onTypeChange={setType}
         action={<AddCategoryButton type={type} />}
       >
-        <CategoryState categories={categories} type={type} />
+        <CategoryContent categories={categories} type={type} />
       </CategoryCard>
       <CategoryFormDialog onSaved={(category) => setType(category.type)} />
+      <DeleteCategoryDialog />
     </CategoryEditorProvider>
   );
 }
@@ -103,6 +107,39 @@ function CategoryCard({
       />
       {children}
     </Card>
+  );
+}
+
+const NO_IDS: readonly string[] = [];
+
+/** The tab's list, and where the focus goes after a row is deleted. */
+function CategoryContent({
+  categories,
+  type,
+}: {
+  categories: ReturnType<typeof useCategories>;
+  type: TransactionType;
+}) {
+  const content = useRef<HTMLDivElement>(null);
+  const { deleting, deleted, clearDeleted } = useCategoryEditor();
+  useFocusAfterDelete({
+    ids:
+      categories.data
+        ?.filter((category) => category.type === type)
+        .map((category) => category.id) ?? NO_IDS,
+    deletedId: deleted,
+    onHandled: clearDeleted,
+    container: content,
+    // The dialog stays open until the categories have loaded again.
+    paused: deleting !== null,
+  });
+
+  // `contents`: a box to search for the next row that adds nothing to the
+  // layout.
+  return (
+    <div ref={content} className="contents">
+      <CategoryState categories={categories} type={type} />
+    </div>
   );
 }
 
@@ -178,7 +215,7 @@ function CategoryList({
 }
 
 function CategoryRow({ category }: { category: CategoryDto }) {
-  const { openEdit } = useCategoryEditor();
+  const { openEdit, openDelete } = useCategoryEditor();
   return (
     <li className="flex items-center gap-3 py-3">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-muted text-fg-muted">
@@ -194,12 +231,25 @@ function CategoryRow({ category }: { category: CategoryDto }) {
       </div>
       <button
         type="button"
+        // Takes the focus when a row next to it is deleted.
+        data-focus-id={category.id}
         aria-label={`Ubah kategori ${category.name}`}
         title={`Ubah kategori ${category.name}`}
         onClick={() => openEdit(category)}
         className={rowActionClasses}
       >
         <Pencil aria-hidden className="size-5" strokeWidth={1.75} />
+      </button>
+      {/* Also on the last category of a type: the dialog says why it
+          stays, which a disabled button could not. */}
+      <button
+        type="button"
+        aria-label={`Hapus kategori ${category.name}`}
+        title={`Hapus kategori ${category.name}`}
+        onClick={() => openDelete(category)}
+        className={rowActionClasses}
+      >
+        <Trash2 aria-hidden className="size-5" strokeWidth={1.75} />
       </button>
     </li>
   );
