@@ -3,7 +3,7 @@ import { act, waitFor } from "@testing-library/react";
 
 import { billKeys } from "@/features/bills/api/keys";
 import { budgetKeys } from "@/features/budgets/api/keys";
-import { categoryKeys } from "@/features/categories/api/use-categories";
+import { categoryKeys } from "@/features/categories/api/keys";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import { runToastAction } from "@/lib/store/toast-slice";
 import type { CategoryDto } from "@/schemas/category";

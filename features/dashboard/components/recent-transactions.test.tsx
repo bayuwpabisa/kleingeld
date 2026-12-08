@@ -14,7 +14,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 
-import { categoryKeys } from "@/features/categories/api/use-categories";
+import { categoryKeys } from "@/features/categories/api/keys";
 import { transactionKeys } from "@/features/transactions/api/keys";
 import { useCreateTransaction } from "@/features/transactions/api/use-create-transaction";
 import { useDeleteTransaction } from "@/features/transactions/api/use-delete-transaction";

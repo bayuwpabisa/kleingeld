@@ -2,7 +2,7 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import { billKeys } from "@/features/bills/api/keys";
 import { budgetKeys } from "@/features/budgets/api/keys";
-import { categoryKeys } from "@/features/categories/api/use-categories";
+import { categoryKeys } from "@/features/categories/api/keys";
 import { ApiError } from "@/lib/api/client";
 import type { ToastOptions } from "@/lib/store/toast-slice";
 import type { CategoryDto } from "@/schemas/category";
