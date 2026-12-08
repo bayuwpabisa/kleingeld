@@ -88,7 +88,9 @@ describe("CategorySettings with the server's data", () => {
 
   it("draws each category's icon", () => {
     renderHydrated(CATEGORIES);
-    const icons = list("Kategori pengeluaran").querySelectorAll("svg");
+    const icons = list("Kategori pengeluaran").querySelectorAll<SVGElement>(
+      "svg[data-icon]",
+    );
     expect([...icons].map((svg) => svg.dataset.icon)).toStrictEqual([
       "shopping-bag",
       "coffee",
@@ -110,9 +112,20 @@ describe("CategorySettings with the server's data", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers no actions yet", () => {
+  it("offers to add a category and to change each one", () => {
     renderHydrated(CATEGORIES);
-    expect(within(card()).queryAllByRole("button")).toStrictEqual([]);
+    expect(
+      within(card())
+        .getAllByRole("button")
+        .map(
+          (button) => button.getAttribute("aria-label") ?? button.textContent,
+        ),
+    ).toStrictEqual([
+      "Tambah kategori",
+      "Ubah kategori Belanja",
+      "Ubah kategori Kopi & jajan",
+      "Ubah kategori Makan",
+    ]);
   });
 
   it("has no axe violations", async () => {
