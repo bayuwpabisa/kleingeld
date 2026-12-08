@@ -19,11 +19,25 @@ import type { TransactionType } from "@/schemas/transaction";
 // both delete the last two categories of a type, or delete a category while
 // it is the other one's replacement.
 
-export type CategoryWriteResult<Reason extends string> =
-  { ok: true; data: CategoryDto } | { ok: false; reason: Reason };
+/**
+ * Why a write was refused. The two that depend on the type carry it, so the
+ * message can name it ("… kategori pengeluaran lain").
+ */
+export type CategoryProblem =
+  | { reason: "not_found" }
+  | { reason: "duplicate"; type: TransactionType }
+  | { reason: "in_use" }
+  | { reason: "last_of_type"; type: TransactionType }
+  | { reason: "move_target_invalid" };
 
-export type CategoryDeleteProblem =
-  "not_found" | "in_use" | "last_of_type" | "move_target_invalid";
+type Refused<Reason extends CategoryProblem["reason"]> = {
+  ok: false;
+} & Extract<CategoryProblem, { reason: Reason }>;
+
+export type CategoryWriteResult<
+  Reason extends CategoryProblem["reason"],
+  Data = CategoryDto,
+> = { ok: true; data: Data } | Refused<Reason>;
 
 const typeOrder = { expense: 0, income: 1 } as const;
 const byName = new Intl.Collator("id-ID").compare;
@@ -118,7 +132,7 @@ export function createCategory(
   return db.transaction(async (tx) => {
     const sameType = await lockType(tx, userId, input.type);
     if (sameType.some((c) => sameName(c.name, input.name))) {
-      return { ok: false, reason: "duplicate" };
+      return { ok: false, reason: "duplicate", type: input.type };
     }
 
     // The unique (user, type, name) constraint stays the last guard.
@@ -129,7 +143,7 @@ export function createCategory(
         target: [categories.userId, categories.type, categories.name],
       })
       .returning(dtoColumns);
-    if (!created) return { ok: false, reason: "duplicate" };
+    if (!created) return { ok: false, reason: "duplicate", type: input.type };
     return { ok: true, data: created };
   });
 }
@@ -155,7 +169,7 @@ export function updateCategory(
       name !== undefined &&
       sameType.some((c) => c.id !== id && sameName(c.name, name))
     ) {
-      return { ok: false, reason: "duplicate" };
+      return { ok: false, reason: "duplicate", type };
     }
 
     const [updated] = await tx
@@ -210,8 +224,10 @@ export function deleteCategory(
   id: string,
   moveTo?: string,
 ): Promise<
-  | { ok: true; data: CategoryDeleteResult }
-  | { ok: false; reason: CategoryDeleteProblem }
+  CategoryWriteResult<
+    "not_found" | "in_use" | "last_of_type" | "move_target_invalid",
+    CategoryDeleteResult
+  >
 > {
   return db.transaction(async (tx) => {
     const type = await typeOf(tx, userId, id);
@@ -221,7 +237,9 @@ export function deleteCategory(
     if (!sameType.some((c) => c.id === id)) {
       return { ok: false, reason: "not_found" };
     }
-    if (sameType.length <= 1) return { ok: false, reason: "last_of_type" };
+    if (sameType.length <= 1) {
+      return { ok: false, reason: "last_of_type", type };
+    }
 
     const uses = await countUses(tx, userId, id);
     const inUse = uses.transactions > 0 || uses.bills > 0;

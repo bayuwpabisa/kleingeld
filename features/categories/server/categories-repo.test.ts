@@ -213,7 +213,7 @@ describe("createCategory", () => {
           type: "expense",
           icon: "house",
         }),
-      ).toStrictEqual({ ok: false, reason: "duplicate" });
+      ).toStrictEqual({ ok: false, reason: "duplicate", type: "expense" });
     }
     const makan = (await listCategories(db, "alice")).filter(
       (c) => c.name.toLowerCase() === "makan",
@@ -280,7 +280,7 @@ describe("updateCategory", () => {
 
     expect(
       await updateCategory(db, "alice", makan.id, { name: "transport" }),
-    ).toStrictEqual({ ok: false, reason: "duplicate" });
+    ).toStrictEqual({ ok: false, reason: "duplicate", type: "expense" });
     expect((await categoryRow(makan.id))?.name).toBe("Makan");
 
     expect(
@@ -487,6 +487,7 @@ describe("deleteCategory", () => {
     expect(await deleteCategory(db, "alice", gaji.id)).toStrictEqual({
       ok: false,
       reason: "last_of_type",
+      type: "income",
     });
     await db.insert(transactions).values({
       userId: "alice",
@@ -497,7 +498,7 @@ describe("deleteCategory", () => {
     });
     expect(
       await deleteCategory(db, "alice", gaji.id, alice.byName("Makan").id),
-    ).toStrictEqual({ ok: false, reason: "last_of_type" });
+    ).toStrictEqual({ ok: false, reason: "last_of_type", type: "income" });
     expect(await categoryRow(gaji.id)).toBeDefined();
   });
 
