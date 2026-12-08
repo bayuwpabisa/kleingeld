@@ -33,7 +33,13 @@ describe("GET /api/categories", () => {
       isDemo: false,
     });
     const categories = [
-      { id: "c1", name: "Makan", type: "expense" as const, icon: "utensils" },
+      {
+        id: "c1",
+        name: "Makan",
+        type: "expense" as const,
+        icon: "utensils",
+        isDefault: true,
+      },
     ];
     list.mockResolvedValue(categories);
 

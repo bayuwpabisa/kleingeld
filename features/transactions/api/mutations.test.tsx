@@ -29,7 +29,13 @@ const fetchApi = jest.mocked(apiFetch);
 
 const MAKAN = "3f1c2b4e-8a7d-4c5e-9f60-1a2b3c4d5e6f";
 const categories: CategoryDto[] = [
-  { id: MAKAN, name: "Makan", type: "expense", icon: "utensils" },
+  {
+    id: MAKAN,
+    name: "Makan",
+    type: "expense",
+    icon: "utensils",
+    isDefault: true,
+  },
 ];
 
 const existing: TransactionDto = {

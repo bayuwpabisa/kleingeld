@@ -35,10 +35,28 @@ const HIBURAN = "7d5f6a80-ce1b-4a92-b3a4-5e6f708192a3";
 const GAJI = "9f7b8ca2-e03d-4cb4-85c6-708192a3b4c5";
 
 const categories: CategoryDto[] = [
-  { id: MAKAN, name: "Makan", type: "expense", icon: "utensils" },
-  { id: TRANSPORT, name: "Transport", type: "expense", icon: "bus" },
-  { id: HIBURAN, name: "Hiburan", type: "expense", icon: "film" },
-  { id: GAJI, name: "Gaji", type: "income", icon: "wallet" },
+  {
+    id: MAKAN,
+    name: "Makan",
+    type: "expense",
+    icon: "utensils",
+    isDefault: true,
+  },
+  {
+    id: TRANSPORT,
+    name: "Transport",
+    type: "expense",
+    icon: "bus",
+    isDefault: true,
+  },
+  {
+    id: HIBURAN,
+    name: "Hiburan",
+    type: "expense",
+    icon: "film",
+    isDefault: true,
+  },
+  { id: GAJI, name: "Gaji", type: "income", icon: "wallet", isDefault: true },
 ];
 
 // This month's expenses per category (GET /api/transactions/by-category).

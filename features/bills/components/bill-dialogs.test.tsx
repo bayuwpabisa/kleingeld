@@ -40,9 +40,21 @@ const KESEHATAN = "5b3e4d60-ac9f-4e70-b182-3c4d5e6f7081";
 const GAJI = "9f7b8ca2-e03d-4cb4-85c6-708192a3b4c5";
 
 const categories: CategoryDto[] = [
-  { id: TAGIHAN, name: "Tagihan", type: "expense", icon: "receipt" },
-  { id: KESEHATAN, name: "Kesehatan", type: "expense", icon: "heart-pulse" },
-  { id: GAJI, name: "Gaji", type: "income", icon: "wallet" },
+  {
+    id: TAGIHAN,
+    name: "Tagihan",
+    type: "expense",
+    icon: "receipt",
+    isDefault: true,
+  },
+  {
+    id: KESEHATAN,
+    name: "Kesehatan",
+    type: "expense",
+    icon: "heart-pulse",
+    isDefault: true,
+  },
+  { id: GAJI, name: "Gaji", type: "income", icon: "wallet", isDefault: true },
 ];
 
 function categoryOf(id: string) {

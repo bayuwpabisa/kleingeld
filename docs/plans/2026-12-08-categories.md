@@ -1,6 +1,6 @@
 # Plan 8 Des 2026: Kelola kategori (tambah, ubah, hapus kategori sendiri di Pengaturan)
 
-Status 8 Des: rancangan dan rencana implementasi disetujui user; K0 selesai, K1 berikutnya.
+Status 8 Des: rancangan dan rencana implementasi disetujui user; K0 dan K1 selesai, K2 berikutnya.
 
 ## Context
 Task tambahan (keputusan user 4 Des, dicatat di `docs/mvp-scope.md`): kategori kustom adalah must-have di scope ("Kategori bawaan … plus tambah/ubah/hapus kategori sendiri"), tetapi belum punya task di jadwal Notion. Dikerjakan sesudah audit 21 Nov (PR #28 → develop `cdfe1bc`) dan **sebelum rilis v0.3**. Tujuannya: pengguna bisa merapikan kategorinya sendiri tanpa jalan buntu dan tanpa merusak data transaksi, budget, atau tagihan.
@@ -140,6 +140,7 @@ Pelaksanaan: aku sendiri di sesi ini (cara kerja task sebelumnya), stop sesudah 
 - Mutation check: hapus `.for("update")` tidak bisa dibuktikan merah di PGlite (satu koneksi), jadi dicatat "belum dicek: balapan dua koneksi"; untuk aturan lain, matikan satu cek → test terkait merah → pulihkan.
 
 **Commit:** `feat(categories): add category rules and data access`.
+- [x] 8 Des: test ditulis dulu dan terlihat merah (21 dari 23 di tiga file; modul/fungsi belum ada). Sesudah implementasi hijau. Mutation check 6×, masing-masing merah lalu dipulihkan: nama peka huruf besar/kecil (2 test), tanpa `last_of_type` (1), tanpa `in_use` (2), pengganti boleh dirinya (1), ganti huruf nama sendiri dianggap dobel (1), tagihan tidak ikut dipindah (1). `check.ps1`: typegen, tsc, eslint, prettier, jest exit 0; **118 suite / 1235 test**, 0 `console.error` (log `check-102839.log`).
 
 ### K2. Endpoint
 **File:** ubah `app/api/categories/route.ts` (+POST); baru `app/api/categories/[id]/route.ts` (PATCH, DELETE), `app/api/categories/[id]/usage/route.ts` (GET), `features/categories/server/responses.ts`; test di sebelah masing-masing (mock `@/lib/session` dan repo, pola `app/api/budgets/[id]/route.test.ts`).
@@ -182,7 +183,11 @@ Pelaksanaan: aku sendiri di sesi ini (cara kerja task sebelumnya), stop sesudah 
 - Urutan kategori tetap seperti `listCategories` (nama, `id-ID`).
 
 ## Yang tidak dicek di task ini
-- (diisi saat berjalan)
+- K1: balapan dua koneksi (dua hapus yang menghabiskan satu tipe, dua nama yang sama beda huruf pada saat yang sama). Penguncian `.for("update")` tidak bisa dibuktikan di PGlite (satu koneksi); hanya dibaca dari kode.
+- K1: transaksi baru yang disimpan tepat saat kategorinya dihapus. Menurut aturan Postgres, insert itu menunggu kunci lalu gagal di foreign key (jawaban 500, tidak ada data rusak); tidak dicoba.
 
 ## Catatan perbaikan
 - **K-1, letak daftar ikon salah di rancangan pertama.** Rancangan menaruh `CATEGORY_ICONS` di `features/categories/`, padahal skema Zod (`schemas/`) dan `CategoryIcon` (`components/ui/`) memakainya dan keduanya tidak boleh mengimpor dari `features/` (`features/README.md`). Ketahuan saat menulis rencana implementasi; dipindah ke `schemas/category-icons.ts` sebelum ada kode.
+- **K-2, pesan "tidak ada perubahan".** Rencana menulis "Tidak ada yang diubah"; skema update transaksi dan tagihan sudah memakai "Tidak ada perubahan", jadi kategori ikut itu (satu pesan untuk satu keadaan). Refine-nya diberi `when` (hanya jalan bila field lain valid), seperti `schemas/bill.ts`, karena test menunjukkan field `type` yang tidak dikenal memunculkan dua pesan.
+- **K-3, cek nama dobel tanpa `lower()` di SQL.** Rencana menyebut `lower(name)` di SQL. Karena setiap tulis (tambah, ubah, hapus) kini lebih dulu mengunci semua kategori user bertipe sama (`lockType`, bukan hanya saat hapus), nama-nama itu sudah ada di memori dan dibandingkan dengan `toLowerCase()`, tanpa potongan SQL mentah. Penguncian pada tambah/ubah juga menutup balapan dua nama beda huruf antar permintaan aplikasi ini (belum dicek, lihat di atas). Constraint unik tetap penjaga terakhir (`onConflictDoNothing` saat tambah).
+- **K-4, `isDefault` wajib di `CategoryDto`.** Sepuluh file test lain memakai daftar kategori bertipe `CategoryDto[]`; masing-masing diberi `isDefault: true` (tanpa perubahan perilaku). Trim nama hanya di skema; repo menerima input yang sudah di-parse.
