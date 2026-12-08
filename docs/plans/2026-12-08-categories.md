@@ -1,0 +1,188 @@
+# Plan 8 Des 2026: Kelola kategori (tambah, ubah, hapus kategori sendiri di Pengaturan)
+
+Status 8 Des: rancangan dan rencana implementasi disetujui user; K0 selesai, K1 berikutnya.
+
+## Context
+Task tambahan (keputusan user 4 Des, dicatat di `docs/mvp-scope.md`): kategori kustom adalah must-have di scope ("Kategori bawaan … plus tambah/ubah/hapus kategori sendiri"), tetapi belum punya task di jadwal Notion. Dikerjakan sesudah audit 21 Nov (PR #28 → develop `cdfe1bc`) dan **sebelum rilis v0.3**. Tujuannya: pengguna bisa merapikan kategorinya sendiri tanpa jalan buntu dan tanpa merusak data transaksi, budget, atau tagihan.
+
+Keadaan sekarang:
+- Pengaturan (`app/(app)/settings/page.tsx`): kartu kiri masih `PagePlaceholder` "Daftar kategori akan tampil di sini."; kartu kanan Profil, Tampilan, Akun.
+- API: hanya `GET /api/categories` (`features/categories/server/categories-repo.ts` `listCategories`, urut pengeluaran dulu lalu nama dengan `Intl.Collator("id-ID")`) dan `useCategories` (`categoryKeys.all`, staleTime 5 menit), dipakai pemilih kategori di form transaksi, budget, tagihan, dan filter.
+- `CategoryDto` (`schemas/category.ts`) = `{ id, name, type, icon }`.
+- Tabel `categories` (`db/schema.ts`): `isDefault` sudah ada, `icon` = nama ikon Lucide, unik per `(userId, type, name)` (peka huruf besar/kecil). Transaksi dan tagihan → kategori **RESTRICT**; budget → kategori **CASCADE**. User baru dapat salinan `DEFAULT_CATEGORIES` (`db/default-categories.ts`); demo punya tambahan "Kopi & jajan" (`db/demo/demo-user.ts`) dan seluruh kategorinya dibuat ulang tiap reset demo.
+- `components/ui/category-icon.tsx`: 10 ikon, fallback `Tag`; komentarnya sudah menyebut daftar akan tumbuh ke ±20 saat kategori bisa diubah. DESIGN.md: "user memilih dari daftar kurasi ±20 ikon Lucide", kategori tanpa warna sendiri.
+- Wireframe 09 Pengaturan (desktop + HP): kartu "Kategori", tab Pengeluaran/Pemasukan, "+ Tambah kategori" (HP "+ Tambah"), baris ikon + nama + "Pengeluaran · bawaan"/"buatan sendiri" + menu "…".
+
+## Pendekatan
+Pertanyaan utamanya: apa yang terjadi saat kategori yang masih dipakai dihapus.
+
+| | Cara | Untung | Rugi |
+|---|---|---|---|
+| A | Tolak hapus, tampilkan jumlah pemakaian | Paling sederhana, sesuai RESTRICT yang ada | Jalan buntu: puluhan transaksi harus diubah satu per satu dulu |
+| **B (dipilih)** | **Hapus + pindahkan**: bila dipakai, wajib pilih kategori pengganti bertipe sama; transaksi dan tagihan dipindah dalam satu transaksi database | Tugas selesai dalam satu langkah, riwayat utuh, tanpa migrasi | Dialog lebih kaya (pemakaian + pemilih), logika server pemindahan |
+| C | Arsipkan (sembunyikan dari pilihan, riwayat tetap) | Riwayat tidak berubah | Kolom + migrasi produksi; semua query, filter, grafik harus membedakan aktif/arsip; paling rawan |
+
+User menyerahkan rancangan ke saya ("usulkan rancangan lengkap saja") dan menyetujui B beserta rancangan di bawah (8 Des).
+
+## Tujuan dan batasan
+- Tujuan: tambah kategori (nama, tipe, ikon), ubah nama dan ikon, hapus dengan pemindahan, semuanya di Pengaturan, aksesibel (WCAG 2.2 AA, keyboard), di 320–1440px terang/gelap.
+- Bukan tujuan: urutan kategori manual, warna kategori, batas jumlah kategori, arsip, gabung kategori tanpa menghapus, ikon bebas di luar daftar kurasi.
+- Gagal walau "jalan": transaksi/tagihan hilang atau jadi yatim; budget atau tagihan menunjuk kategori pemasukan; pengguna tidak bisa lagi mencatat pemasukan/pengeluaran karena kategorinya habis; nama kategori lama masih tampil di daftar/dashboard sesudah diubah.
+- Tanpa migrasi database (produksi tetap butuh 0002 + 0003 sebelum v0.3, tidak bertambah).
+
+## Rancangan
+
+### Aturan data (repo, dijaga test PGlite)
+- Kategori **bawaan dan buatan sendiri** sama-sama boleh diubah dan dihapus (salinan per user). `isDefault` hanya untuk label.
+- **Tipe dikunci** sesudah dibuat; yang bisa diubah hanya **nama** dan **ikon**.
+- **Nama**: di-trim, 1–30 karakter (`MAX_CATEGORY_NAME_LENGTH`), unik per user + tipe **tanpa membedakan huruf besar/kecil** (dicek di repo dengan `lower(name)`; constraint unique yang ada tetap jadi penjaga terakhir). Dobel → 409 `conflict("name", "Nama ini sudah dipakai kategori pengeluaran lain")` / "…pemasukan lain". Ubah nama ke nama sendiri dengan huruf berbeda ("makan" → "Makan") boleh.
+- **Ikon**: harus salah satu dari daftar kurasi (lihat Ikon). Ikon lama di database yang tidak ada di daftar tetap ditampilkan (fallback `Tag`) dan tidak memblokir PATCH yang hanya mengubah nama.
+- **Hapus**:
+  - Tidak dipakai (0 transaksi, 0 tagihan) → dihapus; budget-nya ikut (CASCADE).
+  - Dipakai tanpa `moveTo` → 409 `in_use`.
+  - Dengan `moveTo`: target harus milik user, bertipe sama, dan bukan kategori itu sendiri (selain itu 400 di field `moveTo`; target tidak ada/milik user lain → 400 juga, bukan 404, supaya 404 tetap berarti kategori yang dihapus). Dalam **satu transaksi database**: `transactions.categoryId` dan `bills.categoryId` dipindah ke target, lalu kategori dihapus (budget-nya ikut). Budget target tidak berubah.
+  - Kategori **terakhir dari tipenya** → 409 `last_of_type` (berlaku juga bila tidak dipakai).
+  - Tanpa Urungkan (pemindahan tidak bisa dikembalikan dengan rapi); dialog konfirmasi menyebut semua akibat.
+- Semua query di-scope ke user; kategori user lain terlihat sama dengan yang tidak ada (404).
+
+### API (pola route budget/tagihan: `getCurrentUser` → 401, `readJson` + Zod → 400, bentuk error `lib/api/http.ts`)
+- `GET /api/categories` → `CategoryDto[]`, kini dengan `isDefault: boolean` (tambahan; pemakai lama tidak berubah).
+- `POST /api/categories` `{ name, type, icon }` → 201 `CategoryDto`.
+- `PATCH /api/categories/[id]` `{ name?, icon? }` (minimal satu) → 200 `CategoryDto`.
+- `GET /api/categories/[id]/usage` → `{ transactions: number, bills: number, budget: number | null, lastOfType: boolean }` (`budget` = nominal batas atau null).
+- `DELETE /api/categories/[id]?moveTo=<uuid>` → 200 `{ moved: { transactions, bills }, to: CategoryDto | null }`; 409 `in_use` / `last_of_type`; 400 `moveTo`; 404.
+- Zod `schemas/category.ts`: `categoryInputSchema`, `categoryUpdateSchema`, `categoryDeleteQuerySchema`, tipe `CategoryUsage`, `CategoryDeleteResult`. Tanpa impor database atau Lucide.
+
+### Ikon
+- `schemas/category-icons.ts` (tanpa impor Lucide, dipakai skema dan UI; di `schemas/`, bukan `features/`, karena `components/ui` dan `schemas/` tidak boleh mengimpor dari `features/`, Catatan K-1): `CATEGORY_ICONS` = daftar `{ name, label }` berurutan, 20 ikon: 10 yang ada (utensils Makan, bus Transport, receipt Tagihan, clapperboard Hiburan, shopping-bag Belanja, heart-pulse Kesehatan, wallet Dompet, laptop Laptop, coins Koin, coffee Kopi) + house Rumah, car Mobil, fuel Bensin, gift Hadiah, graduation-cap Pendidikan, plane Liburan, paw-print Hewan peliharaan, dumbbell Olahraga, smartphone Ponsel, piggy-bank Tabungan. Label final boleh disesuaikan saat K1 (panggilan saya).
+- `CategoryIcon` memetakan ke-20 nama ke komponen Lucide (hanya yang terdaftar yang di-bundle). Test memastikan setiap nama di `CATEGORY_ICONS` punya komponen.
+
+### Client
+- `features/categories/api/`: `categoryKeys.all` tetap; `use-create-category.ts`, `use-update-category.ts`, `use-delete-category.ts`, `use-category-usage.ts` (key `["categories", "usage", id]`, hanya saat dialog hapus terbuka, staleTime 0).
+- Mutation **tidak optimistic** (pola budget): busy sampai server menjawab. Sesudah berhasil: invalidasi `categoryKeys.all` **dan** `refetchAfterChange` (`features/transactions/api/optimistic.ts`: transaksi, budget, tagihan), karena nama dan ikon kategori ikut tampil di daftar transaksi, grafik, budget, dan tagihan. Gagal create/update tampil di form (tanpa toast); gagal hapus tampil di dialog.
+- Prefetch: `features/categories/server/prefetch-categories.ts` (pola `prefetchBudgets` + `prefetchQueryClient`), section Server Component di `<Suspense>` + `HydrationBoundary`, jadi tidak ada `/api/` pada muat pertama Pengaturan.
+
+### UI (Pengaturan, kartu kiri; ikut wireframe 09 kecuali yang ditandai)
+```
+Kategori                        [+ Tambah kategori]
+(Pengeluaran) ( Pemasukan )
+(ikon) Makan                          [Ubah] [Hapus]
+       Bawaan
+(ikon) Kopi & jajan                   [Ubah] [Hapus]
+       Buatan sendiri
+```
+- Komponen `features/categories/components/`: `CategorySettings` (kartu, tab, daftar), `CategoryEditorProvider` (context + `useState`: form terbuka/mode, hapus terbuka, `deleted`; direset `useResetOnHide`), `CategoryForm` (dialog), `DeleteCategoryDialog`, `CategorySettingsSkeleton`.
+- Tab = `SegmentedControl` (radio native) Pengeluaran/Pemasukan, state lokal (boleh bertahan saat halaman tersembunyi, seperti filter).
+- Baris: ikon dalam lingkaran 40px `bg-surface-muted` (pola baris transaksi), nama (dipotong "…"), di bawahnya "Bawaan" / "Buatan sendiri" `text-sm text-fg-muted` (tipe tidak diulang karena tab sudah menyebutnya; menyimpang dari wireframe). **Menu "…" diganti dua tombol ikon** (pensil, tempat sampah; `aria-label` "Ubah kategori Makan" / "Hapus kategori Makan"): menu dropdown aksesibel adalah komponen baru yang rumit, dua tombol langsung terjangkau Tab. Target 44px di HP, 40px desktop.
+- Tombol tambah: "Tambah kategori" di header kartu, semua lebar (HP wireframe "+ Tambah"; label dipendekkan hanya bila diukur tidak muat di 320px).
+- **Form tambah/ubah** (Dialog, bottom sheet di HP; RHF + Zod): judul "Tambah kategori" / "Ubah kategori"; **Nama**; **Tipe** (`SegmentedControl`, hanya saat tambah, awalnya tab yang aktif; saat ubah tampil sebagai teks tetap "Pengeluaran" + hint "Tipe tidak bisa diubah."); **Ikon** = `fieldset` + legend "Ikon", grid radio native berisi ikon (nama aksesibel = label), di bawahnya teks "Dipilih: Rumah"; awalnya ikon pertama untuk kategori baru. Aksi **Batal** · **Simpan kategori**. Berhasil → dialog tutup + toast "Kategori ditambahkan" / "Kategori disimpan"; tab pindah ke tipe kategori baru bila berbeda.
+- **Dialog hapus** "Hapus kategori ini?": ikon + nama, lalu memuat pemakaian (skeleton setinggi isi; gagal → pesan + "Coba lagi"):
+  - tidak dipakai: "Kategori ini belum dipakai transaksi atau tagihan." → **Hapus**;
+  - dipakai: "Dipakai 40 transaksi dan 1 tagihan." + `Select` **Pindahkan ke** (kategori bertipe sama kecuali dirinya, tanpa pilihan awal, wajib) + "Transaksi dan tagihannya dipindah ke kategori itu. Tindakan ini tidak bisa diurungkan." → **Pindahkan dan hapus**;
+  - punya budget: tambah baris "Budget Rp1.500.000 untuk kategori ini ikut dihapus.";
+  - terakhir dari tipenya: "Ini satu-satunya kategori pengeluaran. Tambah kategori pengeluaran lain dulu sebelum menghapusnya." → hanya **Tutup** (tombol Hapus di baris tetap aktif; tombol nonaktif tidak menjelaskan alasannya).
+  - Berhasil → dialog tutup + toast "Kategori dihapus" / "Kategori dihapus. 40 transaksi dan 1 tagihan dipindah ke Makan." Fokus ke baris berikutnya di tab itu (`useFocusAfterDelete`), cadangan: tombol Tambah kategori.
+- States kartu: skeleton (tinggi sama dengan daftar default), gagal "Kategori gagal dimuat. Periksa koneksi lalu coba lagi." + **Coba lagi**, offline seperti halaman lain. Daftar satu tipe tidak pernah kosong (aturan `last_of_type`).
+- Teks deskripsi header Pengaturan tetap "Kategori, tampilan, dan akun.".
+
+### Interaksi dengan fitur lain (hasil pemeriksaan pembangun, 8 Des)
+- **Urungkan yang masih menunggu.** Toast "Urungkan" (hapus transaksi, budget, tagihan, pembayaran tagihan) mengirim `categoryId` lama. Bila kategorinya lalu dihapus, Urungkan itu akan ditolak server. Di aplikasi ini tidak terjadi lewat jalur biasa: hanya ada satu toast, dan toast "Kategori dihapus" **menggantikannya**, sehingga callback Urungkan ikut dibuang (`lib/store/toast-slice.ts`: "dropped whenever the toast is replaced or closed"). Dijaga satu test di K5 (toast Urungkan dari hapus transaksi → hapus kategori → tombol Urungkan hilang). Hapus kategori dari tab/perangkat lain sementara toast terbuka → server menolak dengan pesan gagal yang sudah ada (tidak ada data yang dihapus dua kali). Panggilan saya.
+- **Filter Transaksi berisi kategori terhapus** (`?category=<id lama>`): perilaku yang sudah ada dipertahankan: chip "Kategori tidak ditemukan" yang bisa dihapus (`transaction-toolbar.tsx`), daftar kosong. Dicek di browser K5, tanpa kode baru. Draf form transaksi di HP yang masih memegang kategori terhapus: pemilih tampil tanpa pilihan, simpan ditolak "Pilih kategori"/`category_not_found` seperti sekarang. Panggilan saya.
+- Balapan dua hapus yang menghabiskan satu tipe, atau transaksi baru di kategori yang sedang dihapus: cek `last_of_type` dan pemindahan dijalankan di dalam transaksi database yang sama dengan penghapusan; detail penguncian diserahkan ke pembangun.
+
+### State dan transisi
+| Komponen | Pemilik state | Transisi | Test |
+|---|---|---|---|
+| Daftar kategori | TanStack `categoryKeys.all` + `useState` tab | hydrated → tampil tanpa fetch; tanpa hydrate → skeleton → data / gagal / offline; gagal → Coba lagi → data; ganti tab → daftar tipe itu; mutation selesai → refetch | satu test per transisi + axe |
+| CategoryForm | RHF + editor context | tutup → tambah (tipe = tab) / ubah (nilai lama, tipe tetap); simpan → busy → tutup + toast / gagal → pesan di form; dobel → 409 di field Nama; Batal/Esc → tutup, fokus kembali ke pemicu | satu test per transisi + axe |
+| DeleteCategoryDialog | editor context + TanStack usage + RHF/`useState` pengganti | buka → memuat → tidak dipakai / dipakai / punya budget / terakhir dari tipe / gagal muat → Coba lagi; Pindahkan tanpa pilihan → error field; hapus → busy → tutup + toast + fokus ke baris berikutnya / gagal (409, jaringan) → pesan di dialog | satu test per transisi + axe |
+| Halaman tersembunyi (Activity) | editor context | form dan dialog hapus tidak muncul lagi sesudah kembali | test `<Activity mode="hidden">` → `"visible"` |
+
+## Langkah dan commit
+Branch `feature/categories` dari develop `cdfe1bc`. Scope commit: `categories` ditambahkan ke `scope-enum` commitlint di K0 (panggilan saya; sekarang hanya peringatan, tetapi aturan kerja memakai scope dari daftar). Sebelum tiap commit: Prettier pada file baru/berubah, `check.ps1` (typegen + tsc, eslint, prettier, **full** jest lewat `node`, satu log per run, exit code dicatat, 0 `console.error`), `git status`, `git diff --stat`, centang + catatan. Tes dulu dan terlihat merah; tiap test regresi dapat mutation check. UI dicek di browser per langkah (320/390/1024/1440, terang/gelap, axe) sebelum commit; data uji dibersihkan (reset demo). Berhenti setelah tiap langkah dan tunggu "lanjut".
+
+Pelaksanaan: aku sendiri di sesi ini (cara kerja task sebelumnya), stop sesudah tiap langkah.
+
+### Batasan global (berlaku untuk setiap langkah)
+- TypeScript strict, tanpa `any`/cast/stub; semua pesan untuk pengguna berbahasa Indonesia; tanpa dependensi baru; tanpa migrasi.
+- `schemas/` dan `components/` tidak mengimpor dari `features/`; impor lintas fitur langsung ke file (tanpa barrel).
+- Test PGlite: file `@jest-environment node`, `TEST_DB_TIMEOUT` sebagai timeout hook/test yang memanggil `createTestDb`. Test komponen: `renderWithProviders`, mock `apiFetch`, `toHaveNoViolations` (jest-axe), tanpa `console.error`.
+- Tailwind v4: jangan campur breakpoint arbitrer dan bernama pada satu properti.
+- Commit lewat file pesan di scratchpad (`git commit -F`), scope `categories`/`ui`/`transactions`.
+
+### Fokus review (masukan yang tidak dicakup langsung oleh daftar transisi)
+1. Nama berisi spasi saja, spasi di tepi, atau beda huruf ("MAKAN" saat "Makan" ada) → spasi saja ditolak "Isi nama kategori", tepi di-trim saat disimpan, beda huruf 409 di Nama. Test di K1 (skema + repo).
+2. `moveTo` ke kategori tipe lain, ke dirinya, ke milik user lain, atau ke id acak → 400 `moveTo`, **tidak ada yang berubah** (transaksi tetap di kategori asal). Test di K1.
+3. Kategori tagihan yang pembayarannya tertaut dihapus → tagihan dan transaksi pembayarannya pindah, `billId`/`billPeriod` tetap, jadwal tagihan (bulan dibayar) sama. Test di K1.
+4. Ganti nama tampil di semua tempat tanpa muat ulang → hook mutation meng-invalidasi `categoryKeys.all`, `transactionKeys.all`, `budgetKeys.all`, `billKeys.all`. Test di K4.
+5. Server menolak karena keadaan berubah sejak dialog dibuka (kategori lain dihapus di tab lain → kini `last_of_type`; transaksi baru → `in_use`) → pesan server tampil di dialog, dialog tetap terbuka, data dimuat ulang. Test di K5.
+
+### K0. Plan + persiapan
+- [x] Centang A7 di `docs/plans/2026-11-21-a11y-security-audit.md`: "dipush `079e9ac` (oleh user), PR #28 → develop `cdfe1bc`; `ci` lolos menurut user (tidak bisa kucek: batas API GitHub); header dan console preview Vercel belum dicek."
+- [x] `commitlint.config.mjs`: tambah `"categories"` ke `scope-enum`.
+- [x] `docs/mvp-scope.md`: catatan 5 Des menunjuk plan ini.
+- [x] Prettier + `check.ps1` (salin dari scratchpad sesi lalu bila hilang). Commit `docs: plan category management`.
+  - 8 Des: `check.ps1` (disalin ke scratchpad sesi ini) typegen, tsc, eslint, prettier, jest exit 0; **117 suite / 1182 test**, 0 `console.error` (log `check-085232.log`).
+
+### K1. Aturan data
+**File:** baru `schemas/category-icons.ts`, `schemas/category.test.ts`; ubah `schemas/category.ts`, `components/ui/category-icon.tsx` (+ test), `features/categories/server/categories-repo.ts` (+ test).
+
+**Menghasilkan:**
+- `CATEGORY_ICONS: readonly { name: CategoryIconName; label: string }[]` (20, urutan di Ikon), `CATEGORY_ICON_NAMES` (tuple untuk `z.enum`), `type CategoryIconName`.
+- `MAX_CATEGORY_NAME_LENGTH = 30`; `categoryInputSchema` `{ name, type, icon }` (type = `z.enum(TRANSACTION_TYPES)`), `categoryUpdateSchema` `{ name?, icon? }` (minimal satu, pesan "Tidak ada yang diubah"), `categoryDeleteQuerySchema` `{ moveTo?: uuid }` (pesan "Pilih kategori pengganti"); tipe `CategoryInput`, `CategoryUpdate`, `CategoryDto` (+ `isDefault: boolean`), `CategoryUsage`, `CategoryDeleteResult`.
+- Repo: `type CategoryWriteResult<R extends string> = { ok: true; data: CategoryDto } | { ok: false; reason: R }`; `listCategories(db, userId)` (+`isDefault`); `createCategory(db, userId, input): Promise<CategoryWriteResult<"duplicate">>`; `updateCategory(db, userId, id, patch): Promise<CategoryWriteResult<"not_found" | "duplicate">>`; `categoryUsage(db, userId, id): Promise<CategoryUsage | null>`; `deleteCategory(db, userId, id, moveTo?: string): Promise<{ ok: true; data: CategoryDeleteResult } | { ok: false; reason: "not_found" | "in_use" | "last_of_type" | "move_target_invalid" }>`.
+- `deleteCategory` dalam satu `db.transaction`: kunci kategori user bertipe sama (`.for("update")`) dulu, lalu cek urut: ada → `last_of_type` → hitung pemakaian → `in_use` bila dipakai tanpa `moveTo` → target valid (milik user, tipe sama, bukan dirinya; `moveTo` pada kategori tak terpakai tetap divalidasi) → update `transactions` dan `bills` → hapus. Dobel nama dicek dengan `lower(name)` di transaksi yang sama sebelum insert/update; konflik constraint tetap → `duplicate`.
+
+**Test (merah dulu):**
+- `schemas/category.test.ts`: trim; "   " → "Isi nama kategori"; 31 karakter → "Nama maksimal 30 karakter"; ikon di luar daftar → "Pilih ikon"; update `{}` → "Tidak ada yang diubah"; `moveTo` bukan uuid → "Pilih kategori pengganti".
+- `category-icon.test.tsx`: setiap `CATEGORY_ICON_NAMES` dirender dengan `data-icon` = namanya (tidak jatuh ke `tag`).
+- `categories-repo.test.ts` (PGlite, dua user): `listCategories` membawa `isDefault`; create sukses + trim; create "makan" saat "Makan" ada → `duplicate`, tetapi "Makan" bertipe pemasukan boleh; update nama/ikon; update "Makan" → "makan" (dirinya) boleh; update ke nama kategori lain → `duplicate`; update milik user lain → `not_found`; usage `{ transactions, bills, budget, lastOfType }` benar dan `null` untuk milik user lain; hapus tak terpakai → hilang + budget-nya hilang; hapus terpakai tanpa `moveTo` → `in_use`, tidak ada yang berubah; dengan `moveTo` → transaksi + tagihan pindah, `billId`/`billPeriod` sama, budget target tetap, `moved` benar; `moveTo` tipe lain / dirinya / milik user lain / acak → `move_target_invalid`, tidak ada yang berubah; kategori terakhir tipenya → `last_of_type`; milik user lain → `not_found`, data user itu utuh.
+- Mutation check: hapus `.for("update")` tidak bisa dibuktikan merah di PGlite (satu koneksi), jadi dicatat "belum dicek: balapan dua koneksi"; untuk aturan lain, matikan satu cek → test terkait merah → pulihkan.
+
+**Commit:** `feat(categories): add category rules and data access`.
+
+### K2. Endpoint
+**File:** ubah `app/api/categories/route.ts` (+POST); baru `app/api/categories/[id]/route.ts` (PATCH, DELETE), `app/api/categories/[id]/usage/route.ts` (GET), `features/categories/server/responses.ts`; test di sebelah masing-masing (mock `@/lib/session` dan repo, pola `app/api/budgets/[id]/route.test.ts`).
+
+**Pemetaan:** id bukan uuid → 404; `duplicate` → `conflict("name", "Nama ini sudah dipakai kategori pengeluaran lain")` / "…pemasukan lain"; `in_use` → `conflict("moveTo", "Kategori ini masih dipakai. Pilih kategori pengganti.")`; `last_of_type` → `apiError(409, "conflict", "Ini satu-satunya kategori pengeluaran. Tambah kategori pengeluaran lain dulu.", { formErrors: [pesan] })` (pemasukan sesuai); `move_target_invalid` → `invalidFields({ moveTo: ["Pilih kategori pengganti dengan tipe yang sama"] })`; query DELETE dibaca dari `new URL(request.url).searchParams` lewat `categoryDeleteQuerySchema` → 400. POST 201, PATCH 200, DELETE 200 `CategoryDeleteResult`, GET usage 200 / 404.
+
+**Test:** 401 tanpa sesi untuk keempat handler; 415/400 body; setiap pemetaan di atas dengan `toStrictEqual` pada body. **Commit:** `feat(categories): add category endpoints`.
+
+### K3. Daftar di Pengaturan
+**File:** baru `features/categories/api/requests.ts`, `keys.ts` (pindahkan `categoryKeys` dari `use-categories.ts`, tambah `usage(id)` = `["categories", "usage", id]`), `features/categories/server/prefetch-categories.ts`, `features/categories/components/category-settings.tsx` (+ test), `category-settings-section.tsx`; ubah `app/(app)/settings/page.tsx` (ganti `PagePlaceholder`), `features/categories/api/use-categories.ts`.
+
+**Menghasilkan:** `createCategory(input)`, `updateCategory(id, patch)`, `fetchCategoryUsage(id, signal)`, `deleteCategory(id, moveTo?)` (`apiFetch`); `prefetchCategories(db, userId): Promise<DehydratedState>`; `CategorySettings` (client) + `CategorySettingsSkeleton`; `CategorySettingsSection` (server: `requireUser`, prefetch, `HydrationBoundary`, di `<Suspense>`).
+
+**Test:** hydrated → baris tampil tanpa `apiFetch`; tab Pemasukan → hanya kategori pemasukan; "Bawaan"/"Buatan sendiri"; tombol Tambah/Ubah/Hapus **belum dirender** di langkah ini (datang bersama dialognya di K4/K5); skeleton → data; gagal → "Kategori gagal dimuat. Periksa koneksi lalu coba lagi." → Coba lagi → data; offline; axe. **Browser:** 320/390/1024/1440 terang/gelap, axe, 0 `/api/` muat pertama (dev). **Commit:** `feat(categories): list categories in settings`.
+
+### K4. Tambah dan ubah
+**File:** baru `features/categories/api/refresh.ts`, `use-create-category.ts`, `use-update-category.ts` (+ test), `features/categories/components/category-editor.tsx`, `category-form.tsx`, `category-icon-picker.tsx` (+ test); ubah `category-settings.tsx`.
+
+**Menghasilkan:** `refreshAfterCategoryChange(queryClient): Promise<unknown>` = invalidasi `categoryKeys.all` + `refetchAfterChange`; `useCreateCategory()`, `useUpdateCategory()` (toast sukses "Kategori ditambahkan"/"Kategori disimpan", gagal ke form); `CategoryEditorProvider`, `useCategoryEditor()` dengan `editor: { mode: "closed" } | { mode: "create"; type: TransactionType } | { mode: "edit"; category: CategoryDto }`, `deleting: CategoryDto | null`, `deleted: string | null` + `openCreate(type)`, `openEdit`, `close`, `openDelete`, `closeDelete`, `markDeleted`, `clearDeleted` (reset `useResetOnHide`); `AddCategoryButton`.
+
+**Test:** setiap baris tabel transisi CategoryForm; hook: `invalidateQueries` dipanggil untuk keempat key (Fokus review 4; mutation check: buang satu key → merah); tipe tetap saat ubah; 409 → pesan di field Nama; ikon dipilih dengan panah (radio native) dan "Dipilih: …" berubah; Activity hidden → visible menutup form; axe dialog. **Browser:** tambah, ubah nama → nama baru di Transaksi dan Dashboard tanpa muat ulang; 409; 320–1440 terang/gelap. **Commit:** `feat(categories): add and edit categories`.
+
+### K5. Hapus dan pindahkan
+**File:** baru `features/categories/api/use-category-usage.ts`, `use-delete-category.ts` (+ test), `features/categories/components/delete-category-dialog.tsx` (+ test); ubah `category-settings.tsx` (tombol Hapus, `data-focus-id` pada tombol Ubah, `useFocusAfterDelete` dengan id tab aktif, `paused` selama dialog terbuka).
+
+**Menghasilkan:** `useCategoryUsage(id: string | null)` (`enabled` bila id, `staleTime: 0`); `useDeleteCategory()` (sukses: toast "Kategori dihapus" atau "Kategori dihapus. 40 transaksi dan 1 tagihan dipindah ke Makan." — bagian nol dihilangkan; lalu `refreshAfterCategoryChange`; gagal ke dialog).
+
+**Test:** setiap baris tabel transisi DeleteCategoryDialog; Pindahkan tanpa pilihan → "Pilih kategori pengganti" tanpa request; pilihan pengganti = tipe sama tanpa dirinya; 409 `last_of_type`/`in_use` dari server → pesan di dialog + usage dimuat ulang (Fokus review 5); fokus sesudah hapus ke baris berikutnya, terakhir → sebelumnya; toast Urungkan hapus transaksi lalu hapus kategori → tombol Urungkan hilang; Activity; axe. **Browser:** keempat keadaan dialog di 390/1440 terang/gelap; filter Transaksi `?category=<id terhapus>` → chip "Kategori tidak ditemukan"; reset demo sesudahnya. **Commit:** `feat(categories): delete a category and move its transactions`.
+
+### K6. Dokumen dan cek akhir
+- [ ] DESIGN.md (Pengaturan › Kategori: baris, tombol, form, ikon final, dialog hapus), AGENTS.md (baris Categories: aturan, endpoint, kunci, refresh), README (fitur, 4 endpoint, jumlah test), `docs/mvp-scope.md` bila perlu.
+- [ ] `check.ps1` 2× (browser dan server ditutup), build dengan env CI + `npm run lighthouse` exit 0, `next start`: 0 `/api/` muat pertama Pengaturan, axe Pengaturan + 3 dialog × 390/1024/1440 × terang/gelap, alur nyata; self-review `git diff develop...HEAD`. Commit `docs(categories): document category management`.
+
+### K7. Push
+- [ ] Push hanya setelah user setuju (bila izin push ditolak lagi, user yang push); draf PR di scratchpad; user membuka PR ke develop dan squash-merge; catatan merge di branch berikutnya.
+
+## Diserahkan ke pembangun
+- Nama file dan pembagian komponen di dalam `features/categories/components/`.
+- Kata-kata toast/hint kecil selama arti dan aturan di atas tetap; lebar grid ikon per breakpoint (diukur).
+- Urutan kategori tetap seperti `listCategories` (nama, `id-ID`).
+
+## Yang tidak dicek di task ini
+- (diisi saat berjalan)
+
+## Catatan perbaikan
+- **K-1, letak daftar ikon salah di rancangan pertama.** Rancangan menaruh `CATEGORY_ICONS` di `features/categories/`, padahal skema Zod (`schemas/`) dan `CategoryIcon` (`components/ui/`) memakainya dan keduanya tidak boleh mengimpor dari `features/` (`features/README.md`). Ketahuan saat menulis rencana implementasi; dipindah ke `schemas/category-icons.ts` sebelum ada kode.

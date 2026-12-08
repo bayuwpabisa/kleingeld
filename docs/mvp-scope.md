@@ -2,7 +2,7 @@
 
 Aplikasi pencatat keuangan pribadi: transaksi, budget per kategori, serta tagihan dan cicilan. Jadwal lengkap: Notion "Kantong - Jadwal Portofolio" (28 Okt–29 Nov 2026).
 
-> Catatan 5 Des 2026: jadwal mundur (task dikerjakan berurutan dengan cakupan penuh, bukan menurut tanggal). Satu task ditambah sesudah audit 21 Nov dan sebelum rilis v0.3: **Kelola kategori** (tambah/ubah/hapus kategori sendiri di Pengaturan), karena kategori kustom must-have di bawah tetapi belum punya task di jadwal.
+> Catatan 5 Des 2026: jadwal mundur (task dikerjakan berurutan dengan cakupan penuh, bukan menurut tanggal). Satu task ditambah sesudah audit 21 Nov dan sebelum rilis v0.3: **Kelola kategori** (tambah/ubah/hapus kategori sendiri di Pengaturan), karena kategori kustom must-have di bawah tetapi belum punya task di jadwal. Plan: `docs/plans/2026-12-08-categories.md` (mulai 8 Des).
 
 ## Keputusan
 
