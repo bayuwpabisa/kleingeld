@@ -326,6 +326,32 @@ describe("transaction dialogs (desktop)", () => {
         screen.getByRole("button", { name: "Ubah Ketiga" }),
       );
     });
+
+    // The focus stays in the list (above); Urungkan is one F8 away instead
+    // of a Tab through every row (audit 21 Nov).
+    it("reaches Urungkan with F8 and comes back to the list after it", async () => {
+      threeRows();
+      setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Kedua" }),
+      );
+      await confirmDelete();
+      await expectFocusOn(() =>
+        screen.getByRole("button", { name: "Ubah Ketiga" }),
+      );
+
+      await userEvent.keyboard("{F8}");
+      expect(screen.getByRole("button", { name: "Urungkan" })).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
+
+      expect(
+        await screen.findByText("Transaksi dikembalikan"),
+      ).toBeInTheDocument();
+      expect(
+        await within(table()).findByRole("button", { name: "Ubah Kedua" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Ubah Ketiga" })).toHaveFocus();
+    });
   });
 
   it("has no axe violations in the open form", async () => {
