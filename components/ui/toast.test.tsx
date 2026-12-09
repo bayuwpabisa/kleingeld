@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { useToast } from "@/components/ui/toast";
@@ -36,6 +36,15 @@ function wait(ms: number) {
   act(() => {
     jest.advanceTimersByTime(ms);
   });
+}
+
+/**
+ * Presses F8 where the focus is. Returns whether the event was cancelled:
+ * F8 is the browser's own key when there is no toast to go to.
+ */
+function pressF8(modifiers: KeyboardEventInit = {}) {
+  const target = document.activeElement ?? document.body;
+  return !fireEvent.keyDown(target, { key: "F8", ...modifiers });
 }
 
 afterEach(() => {
@@ -172,6 +181,101 @@ describe("Toast", () => {
     await user.click(screen.getByRole("button", { name: "Simpan" }));
     wait(4000);
     expect(status).toBeEmptyDOMElement();
+  });
+
+  // The toast sits at the end of the page: from the list, Urungkan took 45
+  // presses of Tab (audit 21 Nov). F8 goes there in one (Radix's key).
+  describe("F8 shortcut", () => {
+    it("moves focus to the action, and back after it is used", async () => {
+      const { user } = setup();
+      await user.click(screen.getByRole("button", { name: "Hapus" }));
+
+      expect(pressF8()).toBe(true);
+      expect(screen.getByRole("button", { name: "Urungkan" })).toHaveFocus();
+
+      await user.keyboard("{Enter}");
+      expect(screen.getByRole("button", { name: "Hapus" })).toHaveFocus();
+    });
+
+    it("moves focus to Tutup on a toast without an action, which then stays", async () => {
+      const { user, status } = setup();
+      await user.click(screen.getByRole("button", { name: "Simpan" }));
+
+      expect(pressF8()).toBe(true);
+      expect(screen.getByRole("button", { name: "Tutup" })).toHaveFocus();
+      wait(10_000);
+      expect(status).toHaveTextContent("Transaksi disimpan");
+    });
+
+    it("leaves F8 to the browser when there is no toast", async () => {
+      const { user } = setup();
+      await user.click(screen.getByRole("button", { name: "Simpan" }));
+      await user.click(screen.getByRole("button", { name: "Tutup" }));
+      act(() => screen.getByRole("button", { name: "Hapus" }).focus());
+
+      expect(pressF8()).toBe(false);
+      expect(screen.getByRole("button", { name: "Hapus" })).toHaveFocus();
+    });
+
+    it.each(["shiftKey", "ctrlKey", "altKey", "metaKey"])(
+      "ignores F8 with %s",
+      async (modifier) => {
+        const { user } = setup();
+        await user.click(screen.getByRole("button", { name: "Hapus" }));
+
+        expect(pressF8({ [modifier]: true })).toBe(false);
+        expect(screen.getByRole("button", { name: "Hapus" })).toHaveFocus();
+      },
+    );
+
+    it("closes with Escape from inside and returns focus", async () => {
+      const onUndo = jest.fn();
+      const { user, status } = setup(onUndo);
+      await user.click(screen.getByRole("button", { name: "Hapus" }));
+      pressF8();
+
+      await user.keyboard("{Escape}");
+
+      expect(status).toBeEmptyDOMElement();
+      expect(onUndo).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Hapus" })).toHaveFocus();
+    });
+
+    it("stays on Escape pressed outside it", async () => {
+      const { user, status } = setup();
+      await user.click(screen.getByRole("button", { name: "Hapus" }));
+
+      await user.keyboard("{Escape}");
+
+      expect(status).toHaveTextContent("Transaksi dihapus");
+    });
+
+    it("names the key: on its target, on the area, and as a hint beside an action", async () => {
+      const { user, status } = setup();
+      expect(status).toHaveAccessibleName("Notifikasi (F8)");
+
+      await user.click(screen.getByRole("button", { name: "Hapus" }));
+      expect(screen.getByRole("button", { name: "Urungkan" })).toHaveAttribute(
+        "aria-keyshortcuts",
+        "F8",
+      );
+      expect(screen.getByRole("button", { name: "Tutup" })).not.toHaveAttribute(
+        "aria-keyshortcuts",
+      );
+      // Read once, as the action's shortcut, not as part of the message.
+      expect(status.querySelector("kbd")).toHaveTextContent("F8");
+      expect(status.querySelector("kbd")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+
+      await user.click(screen.getByRole("button", { name: "Simpan" }));
+      expect(screen.getByRole("button", { name: "Tutup" })).toHaveAttribute(
+        "aria-keyshortcuts",
+        "F8",
+      );
+      expect(status.querySelector("kbd")).toBeNull();
+    });
   });
 
   it("has no axe violations while shown", async () => {

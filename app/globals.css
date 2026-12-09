@@ -177,11 +177,19 @@ body {
   outline-offset: 2px;
 }
 
+/* The toast is filled with --fg: primary on it is 2.85:1 (light) and 1.81:1
+ * (dark), under the 3:1 a ring needs (WCAG 1.4.11). Its own text colour is
+ * the ring there. */
+[data-toast] :focus-visible {
+  outline-color: var(--canvas);
+}
+
 /* High contrast paints every ring `Highlight`, except on elements that opt
  * out of its colours (`forced-color-adjust: none`, e.g. the current page in
  * the pagination); this gives them the same ring. */
 @media (forced-colors: active) {
-  :focus-visible {
+  :focus-visible,
+  [data-toast] :focus-visible {
     outline-color: Highlight;
   }
 }

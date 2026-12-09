@@ -251,6 +251,7 @@ Fixed during the audit:
 - Recharts put eight unnamed tab stops into the dashboard charts; fixed by its 3.11.3 release.
 - In high contrast, meters, legend swatches, filled buttons and the active nav item disappeared, because they were made of a background colour alone.
 - After a delete, focus fell back to the top of the page, and the "Urungkan" toast closed after 4 seconds, often before a keyboard or screen reader user could reach it. Focus now moves to the item in the deleted one's place, and a toast with an action stays until it is closed or replaced (toasts without an action still close after 4 seconds).
+- The toast sits at the end of the page, so from the transactions list "Urungkan" was 45 presses of Tab away. F8 now moves focus to the toast's action (shown as a small hint beside it on wider screens, and named with `aria-keyshortcuts`), Esc inside the toast closes it, and focus goes back to where it was. The focus ring inside the toast was the brand green on the toast's dark fill, 2.85:1 in light and 1.81:1 in dark (3:1 is needed); it now uses the toast's text colour, 16.5:1 and 15.7:1. Checked with real key presses in Chrome 158 on the transactions, budget and bills pages at 390, 1024 and 1440 px in light and dark (also the "Coba lagi" toast after a failed delete, at 1440 and 1024 px), in Edge 158 at 1440 px light (transactions) and 390 px dark (all three pages), and with emulated forced colors at 1440 px light.
 
 Not checked yet: a screen reader (NVDA), Windows high contrast itself (only emulated), Safari, and real phones.
 

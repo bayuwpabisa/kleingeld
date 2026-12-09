@@ -1,6 +1,6 @@
 # Plan 8 Des 2026: Kelola kategori (tambah, ubah, hapus kategori sendiri di Pengaturan)
 
-Status 9 Des: rancangan dan rencana implementasi disetujui user; K0–K6 selesai, K7 (push) berikutnya, menunggu persetujuan user.
+Status 9 Des: selesai (K0–K7); PR #29 → develop `a2b8bc8`.
 
 ## Context
 Task tambahan (keputusan user 4 Des, dicatat di `docs/mvp-scope.md`): kategori kustom adalah must-have di scope ("Kategori bawaan … plus tambah/ubah/hapus kategori sendiri"), tetapi belum punya task di jadwal Notion. Dikerjakan sesudah audit 21 Nov (PR #28 → develop `cdfe1bc`) dan **sebelum rilis v0.3**. Tujuannya: pengguna bisa merapikan kategorinya sendiri tanpa jalan buntu dan tanpa merusak data transaksi, budget, atau tagihan.
@@ -185,7 +185,8 @@ Pelaksanaan: aku sendiri di sesi ini (cara kerja task sebelumnya), stop sesudah 
   - Self-review `git diff develop...HEAD` (54 file): tanpa `any`, cast, TODO, `console.log`, eslint-disable; `components/` dan `schemas/` tidak mengimpor dari `features/`; repo dibaca ulang (urutan cek hapus, scope user, patch tanpa `type`). Satu temuan kecil, tidak diubah: K-14.
 
 ### K7. Push
-- [ ] Push hanya setelah user setuju (bila izin push ditolak lagi, user yang push); draf PR di scratchpad; user membuka PR ke develop dan squash-merge; catatan merge di branch berikutnya.
+- [x] Push hanya setelah user setuju (bila izin push ditolak lagi, user yang push); draf PR di scratchpad; user membuka PR ke develop dan squash-merge; catatan merge di branch berikutnya.
+  - Dipush 9 Des (`309d0d9`) setelah user setuju; PR #29 di-squash-merge oleh user → develop `a2b8bc8`; `git diff` develop dengan branch kosong, branch lokal dihapus, remote terhapus otomatis lalu di-prune. Hasil `ci` PR #29 belum kucek sendiri (dicek di task 22 Nov, A4).
 
 ## Diserahkan ke pembangun
 - Nama file dan pembagian komponen di dalam `features/categories/components/`.
