@@ -30,9 +30,21 @@ const MAKAN = "3f1c2b4e-8a7d-4c5e-9f60-1a2b3c4d5e6f";
 const TRANSPORT = "4a2d3c5f-9b8e-4d6f-a071-2b3c4d5e6f70";
 const GAJI = "5b3e4d60-ac9f-4e70-b182-3c4d5e6f7081";
 const categories: CategoryDto[] = [
-  { id: MAKAN, name: "Makan", type: "expense", icon: "utensils" },
-  { id: TRANSPORT, name: "Transport", type: "expense", icon: "bus" },
-  { id: GAJI, name: "Gaji", type: "income", icon: "wallet" },
+  {
+    id: MAKAN,
+    name: "Makan",
+    type: "expense",
+    icon: "utensils",
+    isDefault: true,
+  },
+  {
+    id: TRANSPORT,
+    name: "Transport",
+    type: "expense",
+    icon: "bus",
+    isDefault: true,
+  },
+  { id: GAJI, name: "Gaji", type: "income", icon: "wallet", isDefault: true },
 ];
 
 function daysAgo(days: number) {

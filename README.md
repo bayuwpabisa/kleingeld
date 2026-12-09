@@ -28,7 +28,8 @@ What v0.3 contains so far:
 - [x] Recurring bills and installments: what is still to pay this month (late months first, marked with an icon and text), what is paid, and each installment's progress and what is left; months are paid in order, so a missed month stays late until it is paid
 - [x] Mark a bill as paid, with an amount that can differ from the bill's (an electricity bill changes every month): the payment is an expense transaction linked to that month, so it counts in the budgets and charts, and deleting it makes the month unpaid again; both can be undone
 - [x] Create, change and delete bills in a dialog; undoing a delete brings back the same bill with its late months and payments
-- [x] 1,182 tests with Jest, React Testing Library and jest-axe
+- [x] Manage categories in Settings: add one with a name, a type and one of 20 icons, rename it or change its icon (the new name shows everywhere without a reload), and delete it; a category still in use asks where its transactions and bills should go and moves them in one database transaction, and the last category of a type cannot be deleted
+- [x] 1,326 tests with Jest, React Testing Library and jest-axe
 - [x] Performance audit with Lighthouse: budgets for every page, checked on every pull request for the public pages; the charts' code loads only on the dashboard (see [Performance](#performance))
 - [x] Accessibility audit (WCAG 2.2 AA): axe on every page and dialog, keyboard, reflow, high contrast; the issues found are fixed (see [Accessibility and security](#accessibility-and-security))
 - [x] Content Security Policy and security headers on every response, and a cross-browser check in Chrome, Edge and Firefox
@@ -128,7 +129,11 @@ REST Route Handlers under `/api`, used by the app itself. Requests and responses
 | `DELETE` | `/api/transactions/{id}` | | `204` |
 | `GET` | `/api/transactions/trend?from=YYYY-MM&to=YYYY-MM` | | `200 [{ month, income, expense }]`, one row per month (a month without transactions is 0), at most 24 months |
 | `GET` | `/api/transactions/by-category?type=&from=&to=` | | `200 [{ category, total, count }]` for one type, largest first |
-| `GET` | `/api/categories` | | `200` with the user's categories (`id`, `name`, `type`, `icon`), expenses first |
+| `GET` | `/api/categories` | | `200` with the user's categories (`id`, `name`, `type`, `icon`, `isDefault`), expenses first |
+| `POST` | `/api/categories` | `{ name, type, icon }` | `201` with the category; `409` when its type already has the name |
+| `PATCH` | `/api/categories/{id}` | `{ name?, icon? }` | `200` with the updated category |
+| `GET` | `/api/categories/{id}/usage` | | `200 { transactions, bills, budget, lastOfType }`: what deleting it would touch |
+| `DELETE` | `/api/categories/{id}?moveTo={id}` | | `200 { moved: { transactions, bills }, to }`; `409` when it is used and `moveTo` is missing, or it is the last of its type |
 | `GET` | `/api/budgets?month=YYYY-MM` | | `200 [{ id, category, amount, spent, count }]`: each budget with its category's expenses in that month, by category name |
 | `POST` | `/api/budgets` | `{ categoryId, amount }` | `201` with the budget; `409` when the category already has one |
 | `PATCH` | `/api/budgets/{id}` | `{ amount }` | `200` with the updated budget |
@@ -144,9 +149,10 @@ REST Route Handlers under `/api`, used by the app itself. Requests and responses
 - `type` is `income` or `expense`; `amount` is whole rupiah (integer, 1 to 1,000,000,000,000); `date` is `YYYY-MM-DD`; `note` is up to 200 characters (blank or `null` clears it). The category must be one of the user's own, of the same type.
 - Unknown fields such as `userId` are refused: the user always comes from the session.
 - Bodies must be sent as `application/json` (otherwise `415`).
+- A category's type is fixed once it exists; only its name (1–30 characters, unique within its type whatever the letter case) and its icon (one of the 20 in [schemas/category-icons.ts](schemas/category-icons.ts)) can change. Deleting a category also deletes its budget. A category used by transactions or bills needs `moveTo`, another of the user's categories of the same type: they move there in the same database transaction as the delete. A type always keeps at least one category, so its last one cannot be deleted.
 - A budget is a fixed monthly limit: it holds every month until it is changed or deleted, and is removed with its category. Only expense categories of the user can have one, one budget per category; a new category means a new budget, so `PATCH` changes the amount only.
 - A bill is `monthly` or an `installment` (`totalInstallments` 2–120, `paidBefore` = installments paid before it was added here, fewer than the total), due every month on `dueDay` (1–31; in a shorter month on its last day), in one of the user's expense categories. Its first month is the next due date from today (Jakarta time). Months are paid in order: a payment is an expense transaction linked to the bill and its month (`bill: { id, period, name }` on the transaction, `null` otherwise), one per month; deleting that transaction makes the month unpaid again, and deleting the bill keeps its transactions without the link.
-- A transaction, budget or bill of another user answers `404`, the same as one that does not exist.
+- A transaction, category, budget or bill of another user answers `404`, the same as one that does not exist.
 
 Errors share one shape. Messages are in Indonesian because the UI shows them:
 
@@ -185,7 +191,7 @@ Adding, editing and deleting transactions is optimistic: the list changes at onc
 
 The transactions page keeps its search, filters (period, category, type), order and page in the URL, with the same names as the API, so a filtered list can be bookmarked and shared (`/transactions?q=kopi&type=expense&sort=amount`). Changes use the browser's history API, which Next.js syncs with `useSearchParams`: no server round trip, and Back returns to the previous filters. The search waits until typing stops (300 ms), and a request whose answer is no longer wanted is cancelled through its `AbortSignal`. Desktop pages through a table; phones load more rows with "Muat lebih banyak". Optimistic changes follow each cached list's filters and order, so a new row only appears in lists it belongs to.
 
-The dashboard, the Budget page and the Bills page are Server Components that run the same queries as the API on the server and hand the results to the query cache (`HydrationBoundary`), each part behind its own `<Suspense>` with a skeleton of the same height. Budget and bill changes are not optimistic: the forms are short and rarely used, so Simpan (or Tandai dibayar) waits for the server, and a refused field is shown under that field. A budget's usage and a bill's payments come from transactions, so every transaction change also refetches the budgets and the bills. Undoing the delete of a bill's payment pays that month again through the bill, so the link comes back.
+The dashboard, the Budget page, the Bills page and the category list in Settings are Server Components that run the same queries as the API on the server and hand the results to the query cache (`HydrationBoundary`), each part behind its own `<Suspense>` with a skeleton of the same height. Budget, bill and category changes are not optimistic: the forms are short and rarely used, so Simpan (or Tandai dibayar) waits for the server, and a refused field is shown under that field. A renamed or deleted category refetches the transactions, budgets and bills too, since they show its name and icon. A budget's usage and a bill's payments come from transactions, so every transaction change also refetches the budgets and the bills. Undoing the delete of a bill's payment pays that month again through the bill, so the link comes back.
 
 ## Performance
 
@@ -235,7 +241,7 @@ The measurements, the rules and the rejected changes are in [the performance pla
 
 The target is WCAG 2.2 AA. Checked in December 2026 on a production build:
 
-- **Automated.** 35 component test files run jest-axe. In the browser, axe-core ran on every page (landing, sign-in, dashboard, transactions, the add and edit pages, budgets, bills, settings, the 404 page) at 390, 1024 and 1440 px in light and dark, both signed in and signed out, and with each of the 11 dialogs open: 138 combinations, 0 violations. Text axe could not judge (amounts, chart axes) was measured by hand: at least 5.3:1 in light and 6.5:1 in dark.
+- **Automated.** 39 component test files run jest-axe. In the browser, axe-core ran on every page (landing, sign-in, dashboard, transactions, the add and edit pages, budgets, bills, settings, the 404 page) at 390, 1024 and 1440 px in light and dark, both signed in and signed out, and with each of the 11 dialogs open: 138 combinations, 0 violations. Text axe could not judge (amounts, chart axes) was measured by hand: at least 5.3:1 in light and 6.5:1 in dark. Category management came after the audit and got the same check: Settings with its category list and its three dialogs (add, edit, delete) at the same widths and schemes, 24 combinations, 0 violations; the one paragraph axe could not judge (in the delete dialog) measures 6.1:1 in light and 7.5:1 in dark.
 - **Keyboard.** Walked with Tab through the dashboard, transactions, budgets and bills at 390 and 1440 px and settings at 390 px: the order follows the visual order, every stop has a visible ring, and none ends up under the bottom nav. The skip link jumps to the content, Esc closes each dialog and returns focus to the button that opened it, and chart bars are reached with the arrow keys.
 - **Reflow and preferences.** No horizontal scrolling at 320 px or at 200% zoom; animations stop with `prefers-reduced-motion`; with forced colours (Windows high contrast) meters, buttons, selected options, dialogs and toasts keep a visible outline (checked by emulation in Chrome).
 
@@ -291,7 +297,7 @@ Every response carries these headers, set in [lib/security-headers.ts](lib/secur
 ```
 app/            routes and layouts; app/(app)/ holds the signed-in pages, app/api/ the API
 components/     shared UI: ui/ (base components), app-shell/, theme/, brand/, landing/
-features/       feature code per domain (auth, transactions, budgets, bills, dashboard)
+features/       feature code per domain (auth, transactions, categories, budgets, bills, dashboard)
 lib/            helpers, auth config, api/ (JSON responses and the browser client), store/ (Redux),
                 query-client.ts, money.ts, date.ts
 schemas/        Zod schemas shared by the API and the forms

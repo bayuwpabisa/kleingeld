@@ -18,8 +18,14 @@ const MAKAN = "3f1c2b4e-8a7d-4c5e-9f60-1a2b3c4d5e6f";
 const GAJI = "5b3e4d60-ac9f-4e70-b182-3c4d5e6f7081";
 const UNKNOWN = "9e8d7c6b-5a49-4382-a716-151413121110";
 const categories: CategoryDto[] = [
-  { id: MAKAN, name: "Makan", type: "expense", icon: "utensils" },
-  { id: GAJI, name: "Gaji", type: "income", icon: "wallet" },
+  {
+    id: MAKAN,
+    name: "Makan",
+    type: "expense",
+    icon: "utensils",
+    isDefault: true,
+  },
+  { id: GAJI, name: "Gaji", type: "income", icon: "wallet", isDefault: true },
 ];
 
 const query = (extra: Partial<TransactionListQuery> = {}) => ({

@@ -3,7 +3,7 @@ import { act, waitFor } from "@testing-library/react";
 
 import { billKeys } from "@/features/bills/api/keys";
 import { budgetKeys } from "@/features/budgets/api/keys";
-import { categoryKeys } from "@/features/categories/api/use-categories";
+import { categoryKeys } from "@/features/categories/api/keys";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import { runToastAction } from "@/lib/store/toast-slice";
 import type { CategoryDto } from "@/schemas/category";
@@ -29,7 +29,13 @@ const fetchApi = jest.mocked(apiFetch);
 
 const MAKAN = "3f1c2b4e-8a7d-4c5e-9f60-1a2b3c4d5e6f";
 const categories: CategoryDto[] = [
-  { id: MAKAN, name: "Makan", type: "expense", icon: "utensils" },
+  {
+    id: MAKAN,
+    name: "Makan",
+    type: "expense",
+    icon: "utensils",
+    isDefault: true,
+  },
 ];
 
 const existing: TransactionDto = {
