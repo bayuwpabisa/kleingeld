@@ -15,12 +15,18 @@ type TransactionEditorState = {
    * the focus to the row in its place (lib/use-focus-after-delete.ts).
    */
   deletedId: string | null;
+  /**
+   * The delete of `deletedId` failed before the focus moved: the row comes
+   * back, and the list gives the focus to that row itself.
+   */
+  failed: boolean;
 };
 
 const initialState: TransactionEditorState = {
   editor: { mode: "closed" },
   deleteId: null,
   deletedId: null,
+  failed: false,
 };
 
 const transactionEditorSlice = createSlice({
@@ -41,14 +47,28 @@ const transactionEditorSlice = createSlice({
     deleteClosed(state) {
       state.deleteId = null;
     },
-    /** Hapus pressed (dialog or phone sheet): the confirmation closes. */
+    /**
+     * Hapus pressed (dialog or phone sheet), or "Coba lagi" after a failed
+     * delete: the confirmation closes.
+     */
     deleteConfirmed(state, action: PayloadAction<string>) {
       state.deleteId = null;
       state.deletedId = action.payload;
+      state.failed = false;
+    },
+    /**
+     * The server failed the delete. Once the focus has moved (the id is
+     * forgotten), it stays on the row in the deleted one's place.
+     */
+    deleteFailed(state, action: PayloadAction<string>) {
+      if (state.deletedId === action.payload) state.failed = true;
     },
     /** The focus has moved, or no list shown had the row. */
     deletedHandled(state, action: PayloadAction<string>) {
-      if (state.deletedId === action.payload) state.deletedId = null;
+      if (state.deletedId === action.payload) {
+        state.deletedId = null;
+        state.failed = false;
+      }
     },
   },
 });
@@ -60,5 +80,6 @@ export const {
   deleteRequested,
   deleteClosed,
   deleteConfirmed,
+  deleteFailed,
   deletedHandled,
 } = transactionEditorSlice.actions;

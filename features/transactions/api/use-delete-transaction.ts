@@ -2,6 +2,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { useToast } from "@/components/ui/toast";
 import { useRestoreBillPayment } from "@/features/bills/api/use-pay-bill";
+import { useAppDispatch } from "@/lib/store/hooks";
+import {
+  deleteConfirmed,
+  deleteFailed,
+} from "@/lib/store/transaction-editor-slice";
 
 import { removeTransaction } from "./cache";
 import { transactionKeys } from "./keys";
@@ -21,10 +26,16 @@ import { useCreateTransaction } from "./use-create-transaction";
  * Deletes a transaction: the row disappears at once, and the toast offers
  * "Urungkan", which adds the same transaction again (with a new id). A bill's
  * payment comes back by paying that month again, so it stays linked.
+ *
+ * A failure tells the editor slice, so the list can give the focus to the
+ * row that comes back (lib/use-focus-after-delete.ts). It sits here, not on
+ * `mutate()`: the phone's edit page is hidden by then, and `mutate()`
+ * callbacks only run while a component still listens.
  */
 export function useDeleteTransaction() {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const dispatch = useAppDispatch();
   const restore = useCreateTransaction({
     successMessage: "Transaksi dikembalikan",
   });
@@ -40,7 +51,15 @@ export function useDeleteTransaction() {
     },
     onError(error, id, context) {
       if (context) restoreLists(queryClient, context.snapshot);
-      toast.show(failureToast("dihapus", error, () => mutation.mutate(id)));
+      dispatch(deleteFailed(id));
+      toast.show(
+        failureToast("dihapus", error, () => {
+          // Confirmed again: once the row goes, the one in its place gets
+          // the focus.
+          dispatch(deleteConfirmed(id));
+          mutation.mutate(id);
+        }),
+      );
     },
     onSuccess(_data, id, context) {
       queryClient.removeQueries({ queryKey: transactionKeys.detail(id) });

@@ -12,6 +12,7 @@ type ListProps = {
   /** What the empty list offers instead of rows (e.g. "Tambah"). */
   emptyAction?: boolean;
   paused?: boolean;
+  failed?: boolean;
 };
 
 /** A list whose rows are "Ubah <id>" buttons, inside the page's main. */
@@ -21,9 +22,17 @@ function List({
   onHandled,
   emptyAction = true,
   paused,
+  failed,
 }: ListProps) {
   const container = useRef<HTMLDivElement>(null);
-  useFocusAfterDelete({ ids, deletedId, onHandled, container, paused });
+  useFocusAfterDelete({
+    ids,
+    deletedId,
+    onHandled,
+    container,
+    paused,
+    failed,
+  });
   return (
     <div ref={container}>
       {ids.length === 0 && emptyAction && <button type="button">Tambah</button>}
@@ -165,6 +174,68 @@ describe("useFocusAfterDelete", () => {
 
     await waitFor(() => expect(ubah("c")).toHaveFocus());
     expect(onHandled).toHaveBeenCalledWith("b");
+  });
+
+  // An optimistic delete that the server refused before the focus moved:
+  // the item comes back, and its own control gets the focus (the one that
+  // held it went with the row).
+  describe("when the delete failed", () => {
+    /** A miss fails fast, as an assertion (waitFor's 5 s is the test's own). */
+    const expectFocusOn = (element: () => HTMLElement) =>
+      waitFor(() => expect(element()).toHaveFocus(), { timeout: 1000 });
+
+    it("waits for the item to come back, then focuses it", async () => {
+      const onHandled = jest.fn();
+      const { rerender } = render(
+        page({ ids: ["a", "b", "c"], deletedId: "b", onHandled }),
+      );
+      rerender(page({ ids: ["a", "c"], deletedId: "b", onHandled }));
+      rerender(
+        page({ ids: ["a", "c"], deletedId: "b", onHandled, failed: true }),
+      );
+      await nextFrame();
+      expect(document.body).toHaveFocus();
+      expect(onHandled).not.toHaveBeenCalled();
+
+      rerender(
+        page({ ids: ["a", "b", "c"], deletedId: "b", onHandled, failed: true }),
+      );
+
+      await expectFocusOn(() => ubah("b"));
+      expect(onHandled).toHaveBeenCalledTimes(1);
+      expect(onHandled).toHaveBeenCalledWith("b");
+    });
+
+    it("focuses the item when it was back before the failure was known", async () => {
+      const onHandled = jest.fn();
+      const { rerender } = render(
+        page({ ids: ["a", "b", "c"], deletedId: "b", onHandled }),
+      );
+      rerender(page({ ids: ["a", "c"], deletedId: "b", onHandled }));
+      rerender(page({ ids: ["a", "b", "c"], deletedId: "b", onHandled }));
+
+      rerender(
+        page({ ids: ["a", "b", "c"], deletedId: "b", onHandled, failed: true }),
+      );
+
+      await expectFocusOn(() => ubah("b"));
+      expect(onHandled).toHaveBeenCalledWith("b");
+    });
+
+    it("leaves the focus alone when the item was never in this list", async () => {
+      const onHandled = jest.fn();
+      const { rerender } = render(
+        page({ ids: ["a", "b"], deletedId: null, onHandled }),
+      );
+
+      rerender(
+        page({ ids: ["a", "b"], deletedId: "x", onHandled, failed: true }),
+      );
+      await nextFrame();
+
+      expect(onHandled).toHaveBeenCalledWith("x");
+      expect(document.body).toHaveFocus();
+    });
   });
 
   it("moves the focus once", async () => {

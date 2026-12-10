@@ -330,4 +330,37 @@ describe("back on the phone list after a delete", () => {
       screen.queryByRole("link", { name: /Kedua/ }),
     ).not.toBeInTheDocument();
   });
+
+  // The row comes back while the list is still hidden; nothing has taken
+  // the focus yet, so the row itself gets it (audit 22 Nov, A4).
+  it("focuses the row itself when the delete failed", async () => {
+    const answer = fetchApi.getMockImplementation();
+    fetchApi.mockImplementation(async (path, init) => {
+      if (init?.method === "DELETE") throw new TypeError("Failed to fetch");
+      if (!answer) throw new Error("No API mock");
+      return answer(path, init);
+    });
+    const { rerender } = renderWithProviders(pages("visible", "hidden"));
+    await screen.findByRole("link", { name: /Kedua/ });
+
+    rerender(pages("hidden", "visible"));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Hapus transaksi" }),
+    );
+    const sheet = await screen.findByRole("dialog", {
+      name: "Hapus transaksi ini?",
+    });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Hapus" }));
+    expect(
+      await screen.findByText(
+        "Transaksi gagal dihapus. Periksa koneksi lalu coba lagi.",
+      ),
+    ).toBeInTheDocument();
+    rerender(pages("visible", "hidden"));
+
+    await waitFor(
+      () => expect(screen.getByRole("link", { name: /Kedua/ })).toHaveFocus(),
+      { timeout: 1000 },
+    );
+  });
 });

@@ -18,7 +18,21 @@ type Options = {
    * dialog cannot take the focus, so the move waits until this is false.
    */
   paused?: boolean;
+  /**
+   * True when the delete of `deletedId` failed before the focus moved (an
+   * optimistic delete the server refused): the item comes back and gets the
+   * focus itself, since the control that held it went with it.
+   */
+  failed?: boolean;
 };
+
+/** The control a row marks with `data-focus-id`, inside the list. */
+function rowControl(root: HTMLElement | null, id: string | undefined) {
+  if (root === null || id === undefined) return undefined;
+  return Array.from(root.querySelectorAll<HTMLElement>("[data-focus-id]")).find(
+    (element) => element.dataset.focusId === id,
+  );
+}
 
 /**
  * After a delete, moves the focus to the item that now takes the deleted
@@ -35,6 +49,10 @@ type Options = {
  * inert until the dialog's own effect closes it, so the focus moves in the
  * next frame. Rows are found by `data-focus-id` inside `container`, not by
  * element id: a hidden page keeps its DOM, ids included.
+ *
+ * A delete that fails before the focus moved (`failed`) brings the item
+ * back; the focus then goes to the item itself. One that fails later leaves
+ * the focus where it moved to.
  */
 export function useFocusAfterDelete({
   ids,
@@ -42,6 +60,7 @@ export function useFocusAfterDelete({
   onHandled,
   container,
   paused = false,
+  failed = false,
 }: Options) {
   // The order last seen while the deleted item, if any, was still shown.
   const shown = useRef<readonly string[]>([]);
@@ -51,7 +70,13 @@ export function useFocusAfterDelete({
   const plan = useEffectEvent((): (() => void) | null => {
     if (deletedId === null || ids.includes(deletedId)) {
       shown.current = ids;
-      return null;
+      if (deletedId === null || !failed || paused) return null;
+      // Failed, and shown again.
+      const back = deletedId;
+      return () => {
+        rowControl(container.current, back)?.focus();
+        onHandled(back);
+      };
     }
     // Gone, but `shown` keeps the order from before, for when it resumes.
     if (paused) return null;
@@ -63,6 +88,9 @@ export function useFocusAfterDelete({
       onHandled(deleted);
       return null;
     }
+    // Failed: the item comes back with the cache's rollback, which may show
+    // after the failure; wait for it.
+    if (failed) return null;
     const next =
       before.slice(index + 1).find((id) => ids.includes(id)) ??
       before
@@ -72,12 +100,7 @@ export function useFocusAfterDelete({
 
     return () => {
       const root = container.current;
-      const row =
-        next === undefined || root === null
-          ? undefined
-          : Array.from(
-              root.querySelectorAll<HTMLElement>("[data-focus-id]"),
-            ).find((element) => element.dataset.focusId === next);
+      const row = rowControl(root, next);
       row?.focus();
       if (row === undefined || document.activeElement !== row) {
         const fallback =
@@ -94,5 +117,5 @@ export function useFocusAfterDelete({
     if (move === null) return;
     const frame = requestAnimationFrame(move);
     return () => cancelAnimationFrame(frame);
-  }, [order, deletedId, paused]);
+  }, [order, deletedId, paused, failed]);
 }
