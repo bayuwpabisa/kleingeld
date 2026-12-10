@@ -3,6 +3,7 @@ import {
   deleteClosed,
   deleteConfirmed,
   deletedHandled,
+  deleteFailed,
   deleteRequested,
   editorClosed,
   editorOpened,
@@ -17,6 +18,7 @@ describe("transaction editor slice", () => {
       editor: { mode: "closed" },
       deleteId: null,
       deletedId: null,
+      failed: false,
     });
   });
 
@@ -41,6 +43,7 @@ describe("transaction editor slice", () => {
       editor: { mode: "closed" },
       deleteId: "t1",
       deletedId: null,
+      failed: false,
     });
 
     store.dispatch(deleteClosed());
@@ -58,10 +61,55 @@ describe("transaction editor slice", () => {
       editor: { mode: "closed" },
       deleteId: null,
       deletedId: "t1",
+      failed: false,
     });
 
     store.dispatch(deletedHandled("t1"));
     expect(state(store).deletedId).toBeNull();
+  });
+
+  // Failed before the focus moved: the row comes back, and the list gives
+  // the focus to that row itself.
+  it("remembers that a delete failed until the list has moved the focus", () => {
+    const store = makeStore();
+    store.dispatch(deleteConfirmed("t1"));
+
+    store.dispatch(deleteFailed("t1"));
+    expect(state(store)).toMatchObject({ deletedId: "t1", failed: true });
+
+    store.dispatch(deletedHandled("t1"));
+    expect(state(store)).toMatchObject({ deletedId: null, failed: false });
+  });
+
+  // The focus already went to the row in its place; it stays there.
+  it("ignores a failure that comes after the focus has moved", () => {
+    const store = makeStore();
+    store.dispatch(deleteConfirmed("t1"));
+    store.dispatch(deletedHandled("t1"));
+
+    store.dispatch(deleteFailed("t1"));
+
+    expect(state(store)).toMatchObject({ deletedId: null, failed: false });
+  });
+
+  it("ignores the failure of another delete than the one remembered", () => {
+    const store = makeStore();
+    store.dispatch(deleteConfirmed("t2"));
+
+    store.dispatch(deleteFailed("t1"));
+
+    expect(state(store)).toMatchObject({ deletedId: "t2", failed: false });
+  });
+
+  // "Coba lagi" confirms the same delete again.
+  it("starts a new delete without the last one's failure", () => {
+    const store = makeStore();
+    store.dispatch(deleteConfirmed("t1"));
+    store.dispatch(deleteFailed("t1"));
+
+    store.dispatch(deleteConfirmed("t1"));
+
+    expect(state(store)).toMatchObject({ deletedId: "t1", failed: false });
   });
 
   it("keeps a newer delete when an older one is handled", () => {

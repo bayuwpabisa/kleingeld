@@ -750,6 +750,25 @@ describe("focus after a delete", () => {
     await nextFrame();
     expect(cardButton("Transport")).not.toHaveFocus();
   });
+
+  // Not optimistic: the card never went, so the confirmation gives the
+  // focus back to it (audit 22 Nov, A4).
+  it("gives the focus back to the card when it fails", async () => {
+    setup();
+    const confirm = await openDelete("Makan");
+    const request = holdNext("DELETE");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+    request.fail(new TypeError("Failed to fetch"));
+    expect(
+      await screen.findByText(
+        "Budget gagal dihapus. Periksa koneksi lalu coba lagi.",
+      ),
+    ).toBeInTheDocument();
+
+    await expectFocusOn(() => cardButton("Makan"));
+  });
 });
 
 // With cacheComponents, Next hides a page it leaves (<Activity>) and keeps

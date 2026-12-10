@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 
@@ -6,6 +6,7 @@ import { AddTransactionButton } from "@/components/app-shell/add-transaction-but
 import { apiFetch } from "@/lib/api/client";
 import type { CategoryDto } from "@/schemas/category";
 import type { TransactionDto, TransactionInput } from "@/schemas/transaction";
+import { nextFrame } from "@/test/next-frame";
 import { renderWithProviders } from "@/test/render-with-providers";
 import { setUrl } from "@/test/url-navigation";
 
@@ -351,6 +352,144 @@ describe("transaction dialogs (desktop)", () => {
         await within(table()).findByRole("button", { name: "Ubah Kedua" }),
       ).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Ubah Ketiga" })).toHaveFocus();
+    });
+  });
+
+  // The row goes at once and comes back when the server fails. If that
+  // happens before the focus moved, the focus was on the page (the row that
+  // held it was gone) and goes to the row itself; once it has moved, it stays
+  // on the row in the deleted one's place (audit 22 Nov, A4).
+  describe("focus after a failed delete", () => {
+    let releaseFrames: (() => void) | null = null;
+
+    afterEach(() => releaseFrames?.());
+
+    /**
+     * Keeps animation frames from running until the returned release, so the
+     * server can fail before the frame that moves the focus, as in a browser
+     * where the failure comes in a few milliseconds.
+     */
+    function holdFrames() {
+      const queued = new Map<number, FrameRequestCallback>();
+      // Far from jsdom's own handles, so a late cancel cannot hit a real one.
+      let handle = 1_000_000;
+      const cancelReal = window.cancelAnimationFrame.bind(window);
+      const request = jest
+        .spyOn(window, "requestAnimationFrame")
+        .mockImplementation((callback) => {
+          handle += 1;
+          queued.set(handle, callback);
+          return handle;
+        });
+      const cancel = jest
+        .spyOn(window, "cancelAnimationFrame")
+        .mockImplementation((id) => {
+          if (!queued.delete(id)) cancelReal(id);
+        });
+      const release = () => {
+        releaseFrames = null;
+        request.mockRestore();
+        cancel.mockRestore();
+        act(() => {
+          for (const callback of queued.values()) callback(performance.now());
+        });
+        queued.clear();
+      };
+      releaseFrames = release;
+      return release;
+    }
+
+    /**
+     * The next DELETE waits; the returned function fails it, and from then on
+     * requests get answers again (the connection is back).
+     */
+    function holdDelete() {
+      const answer = fetchApi.getMockImplementation();
+      if (!answer) throw new Error("No API mock");
+      let reject: ((error: unknown) => void) | null = null;
+      fetchApi.mockImplementation((path, init) => {
+        if (init?.method !== "DELETE") return answer(path, init);
+        return new Promise((_, fail) => {
+          reject = fail;
+        });
+      });
+      return () => {
+        if (!reject) throw new Error("No DELETE was sent");
+        fetchApi.mockImplementation(answer);
+        const fail = reject;
+        return act(async () => fail(new TypeError("Failed to fetch")));
+      };
+    }
+
+    const ubah = (note: string) =>
+      screen.getByRole("button", { name: `Ubah ${note}` });
+
+    async function expectFailureShown() {
+      expect(
+        await screen.findByText(
+          "Transaksi gagal dihapus. Periksa koneksi lalu coba lagi.",
+        ),
+      ).toBeInTheDocument();
+      // Back in the list.
+      await within(table()).findByRole("button", { name: "Ubah Kedua" });
+    }
+
+    /** Deletes Kedua; the server fails while the frame is still held. */
+    async function failBeforeTheFocusMoves() {
+      threeRows();
+      setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Kedua" }),
+      );
+      const failDelete = holdDelete();
+      const release = holdFrames();
+      await confirmDelete();
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Ubah Kedua" }),
+        ).not.toBeInTheDocument(),
+      );
+      // The row that held the focus is gone.
+      expect(document.body).toHaveFocus();
+
+      await failDelete();
+      await expectFailureShown();
+      release();
+    }
+
+    it("goes to the row itself when it fails before the focus moved", async () => {
+      await failBeforeTheFocusMoves();
+
+      await expectFocusOn(() => ubah("Kedua"));
+    });
+
+    it("stays on the row in its place when it fails after the focus moved", async () => {
+      threeRows();
+      setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Kedua" }),
+      );
+      const failDelete = holdDelete();
+      await confirmDelete();
+      await expectFocusOn(() => ubah("Ketiga"));
+
+      await failDelete();
+      await expectFailureShown();
+      await nextFrame();
+
+      expect(ubah("Ketiga")).toHaveFocus();
+    });
+
+    it("moves on to the row in its place after Coba lagi deletes it", async () => {
+      await failBeforeTheFocusMoves();
+      await expectFocusOn(() => ubah("Kedua"));
+
+      await userEvent.keyboard("{F8}");
+      expect(screen.getByRole("button", { name: "Coba lagi" })).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
+
+      expect(await screen.findByText("Transaksi dihapus")).toBeInTheDocument();
+      await expectFocusOn(() => ubah("Ketiga"));
     });
   });
 

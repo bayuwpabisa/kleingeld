@@ -926,6 +926,25 @@ describe("focus after a delete", () => {
     await nextFrame();
     expect(firstEditButton("Cicilan laptop")).not.toHaveFocus();
   });
+
+  // Not optimistic: the names never went, so the confirmation gives the
+  // focus back to the one that opened the form (audit 22 Nov, A4).
+  it("gives the focus back to the name that opened the form when it fails", async () => {
+    setup();
+    const confirm = await openDelete("Cicilan laptop", 1);
+    const request = holdNext("DELETE");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Hapus" }),
+    );
+    request.fail(new TypeError("Failed to fetch"));
+    expect(
+      await screen.findByText(
+        "Tagihan gagal dihapus. Periksa koneksi lalu coba lagi.",
+      ),
+    ).toBeInTheDocument();
+
+    await expectFocusOn(() => editButton("Cicilan laptop", 1));
+  });
 });
 
 // With cacheComponents, Next hides a page it leaves (<Activity>) and keeps

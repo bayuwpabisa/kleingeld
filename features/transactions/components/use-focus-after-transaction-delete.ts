@@ -20,10 +20,13 @@ export function useFocusAfterTransactionDelete(
   const deletedId = useAppSelector(
     (state) => state.transactionEditor.deletedId,
   );
+  // Set by useDeleteTransaction when the server fails the delete.
+  const failed = useAppSelector((state) => state.transactionEditor.failed);
   useFocusAfterDelete({
     ids,
     deletedId,
     onHandled: (id) => dispatch(deletedHandled(id)),
     container,
+    failed,
   });
 }
