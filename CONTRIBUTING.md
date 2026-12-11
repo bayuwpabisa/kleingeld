@@ -33,7 +33,7 @@ type(scope): deskripsi singkat
 ```
 
 - **type:** `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`
-- **scope** (opsional): `transactions`, `budgets`, `bills`, `dashboard`, `auth`, `ui`, `db`, `deps` (upgrade dependency, misalnya `fix(deps): upgrade next to 16.4.6`)
+- **scope** (opsional): `transactions`, `budgets`, `bills`, `categories`, `dashboard`, `auth`, `ui`, `db`, `deps` (upgrade dependency, misalnya `fix(deps): upgrade next to 16.4.6`)
 - **deskripsi:** huruf kecil, kalimat perintah, tanpa titik di akhir
 
 Contoh:
@@ -78,7 +78,7 @@ Hook dipasang otomatis oleh Husky saat `npm install`.
 
 | Hook | Yang dicek |
 |---|---|
-| `pre-commit` | lint-staged menjalankan `eslint --fix --max-warnings=0` lalu `prettier --write` pada file `.js/.mjs/.ts/.tsx` yang di-stage, dan `prettier --write` pada `.json/.css`. Commit gagal kalau masih ada error atau warning ESLint. |
+| `pre-commit` | lint-staged menjalankan `eslint --fix --max-warnings=0` lalu `prettier --write` pada file `.js/.mjs/.cjs/.jsx/.ts/.tsx` yang di-stage, dan `prettier --write` pada `.json/.css`. Commit gagal kalau masih ada error atau warning ESLint. |
 | `commit-msg` | commitlint menolak pesan yang tidak sesuai format di atas. Scope di luar daftar hanya memberi peringatan. |
 
 ```
