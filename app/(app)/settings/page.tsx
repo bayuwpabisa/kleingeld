@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { PageHeader } from "@/components/app-shell/page-header";
 
+import { PageHeader } from "@/components/app-shell/page-header";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { Card } from "@/components/ui/card";
 import { SignOutButton } from "@/features/auth/components/sign-out-button";
-import { CategorySettingsSkeleton } from "@/features/categories/components/category-settings";
-import { CategorySettingsSection } from "@/features/categories/components/category-settings-section";
 import {
   UserCard,
   UserCardSkeleton,
 } from "@/features/auth/components/user-card";
+import { CategorySettingsSkeleton } from "@/features/categories/components/category-settings";
+import { CategorySettingsSection } from "@/features/categories/components/category-settings-section";
 
 export const metadata: Metadata = { title: "Pengaturan" };
 

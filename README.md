@@ -6,7 +6,7 @@ A personal finance app for tracking transactions, monthly budgets per category, 
 
 **Live:** [kleingeld.vercel.app](https://kleingeld.vercel.app)
 
-> **Status: v0.2 (transactions).** On the live site, sign in with the demo account ("Coba akun demo") and add, edit, delete, search and filter transactions. The demo data resets on every demo sign-in. Dashboard, budgets and bills arrive in v0.3 (the dashboard, budgets and bills are already on `develop`); Google and GitHub sign-in are built but switched on for the live site in v1.0.
+> **Status: v0.3 (dashboard, budgets, bills and categories).** On the live site, sign in with the demo account ("Coba akun demo") and try the dashboard with its charts, transactions (add, edit, delete, search and filter), monthly budgets, recurring bills and installments, and category management in Settings. The demo data resets on every demo sign-in. Google and GitHub sign-in are built but switched on for the live site in v1.0.
 
 ## Roadmap
 
@@ -16,10 +16,10 @@ Dates of released versions are when they shipped; the others are targets, update
 |---|---|---|---|
 | v0.1 | 8 Nov 2026 | Tooling, CI, accessible UI kit, responsive app shell, dark mode, static landing page | ✅ Released |
 | v0.2 | 21 Nov 2026 | Postgres schema and demo data, sign-in (demo account; Google and GitHub ready), transactions API, list, form and table with URL filters | ✅ Released |
-| v0.3 | 28 Nov 2026 | Dashboard with charts, budgets per category, recurring bills and installments, performance and accessibility audit | In progress |
-| v1.0 | 5 Dec 2026 | Unit and end-to-end tests for the main flows, Docker, Google and GitHub sign-in on the live site, full documentation | Planned |
+| v0.3 | 13 Dec 2026 | Dashboard with charts, budgets per category, recurring bills and installments, category management, performance and accessibility audit | ✅ Released |
+| v1.0 | 24 Dec 2026 | Unit and end-to-end tests for the main flows, Docker, Google and GitHub sign-in on the live site, full documentation | Planned |
 
-What v0.3 contains so far:
+What v0.3 contains:
 
 - [x] Dashboard rendered on the server and streamed in parts: this month's balance, income and expenses, the latest transactions, a budget card and the bills due next (with Bayar); the data reaches the browser through the query cache, so the first load makes no API calls
 - [x] Charts with Recharts: income vs expenses over six months, and this month's expenses per category as ranked bars; each chart can be swapped for a table, has a text summary for screen readers and moves between bars with the arrow keys
@@ -29,10 +29,11 @@ What v0.3 contains so far:
 - [x] Mark a bill as paid, with an amount that can differ from the bill's (an electricity bill changes every month): the payment is an expense transaction linked to that month, so it counts in the budgets and charts, and deleting it makes the month unpaid again; both can be undone
 - [x] Create, change and delete bills in a dialog; undoing a delete brings back the same bill with its late months and payments
 - [x] Manage categories in Settings: add one with a name, a type and one of 20 icons, rename it or change its icon (the new name shows everywhere without a reload), and delete it; a category still in use asks where its transactions and bills should go and moves them in one database transaction, and the last category of a type cannot be deleted
-- [x] 1,326 tests with Jest, React Testing Library and jest-axe
+- [x] 1,350 tests with Jest, React Testing Library and jest-axe
 - [x] Performance audit with Lighthouse: budgets for every page, checked on every pull request for the public pages; the charts' code loads only on the dashboard (see [Performance](#performance))
 - [x] Accessibility audit (WCAG 2.2 AA): axe on every page and dialog, keyboard, reflow, high contrast; the issues found are fixed (see [Accessibility and security](#accessibility-and-security))
 - [x] Content Security Policy and security headers on every response, and a cross-browser check in Chrome, Edge and Firefox
+- [x] Toasts from the keyboard: F8 moves focus to a toast's action (Urungkan, Coba lagi) or to Tutup, Esc inside the toast closes it, and focus goes back to where it was; when deleting a transaction fails, focus goes to the row that comes back, or stays on the row in its place if it had already moved there
 
 What v0.2 contains:
 
