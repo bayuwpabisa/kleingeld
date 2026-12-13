@@ -269,7 +269,7 @@ Every response carries these headers, set in [lib/security-headers.ts](lib/secur
 | `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` (plus `'unsafe-eval'` in development, which React uses for debugging) |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` (transaction filters in the URL stay on this site) |
-| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), browsing-topics=()` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
 | `X-Frame-Options` | `DENY` |
 | `Cross-Origin-Opener-Policy` | `same-origin` |
 

@@ -41,7 +41,7 @@ Header selain CSP (tidak bergantung pilihan CSP), dari satu modul murni `lib/sec
 |---|---|---|
 | `X-Content-Type-Options` | `nosniff` | Browser tidak menebak tipe file. |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | Path dan query (filter transaksi) tidak terkirim ke situs lain. |
-| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), browsing-topics=()` | App tidak memakai fitur itu. |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | App tidak memakai fitur itu. *Koreksi 11 Des (release v0.3, F1): `browsing-topics=()` dihapus; Chrome mencatat "Unrecognized feature: 'browsing-topics'" di Console preview.* |
 | `X-Frame-Options` | `DENY` | Anti-clickjacking untuk browser lama (CSP `frame-ancestors` untuk yang baru). |
 | `Cross-Origin-Opener-Policy` | `same-origin` | Jendela lain tidak bisa memegang referensi ke app. Login OAuth memakai redirect, bukan popup (dicek di browser). |
 | `Strict-Transport-Security` | dicek dulu | Vercel sudah mengirimnya di domain `*.vercel.app`; dicek di preview apakah perlu ditulis sendiri. |

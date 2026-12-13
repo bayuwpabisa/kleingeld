@@ -38,10 +38,11 @@ export function securityHeaders(isDev: boolean): Header[] {
     { key: "X-Content-Type-Options", value: "nosniff" },
     // Paths and queries (transaction filters) stay on this site.
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-    // Features the app does not use.
+    // Features the app does not use. No `browsing-topics`: Chrome no longer
+    // knows it and logs "Unrecognized feature" on every page.
     {
       key: "Permissions-Policy",
-      value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
+      value: "camera=(), microphone=(), geolocation=()",
     },
     // Clickjacking, for browsers without `frame-ancestors`.
     { key: "X-Frame-Options", value: "DENY" },
