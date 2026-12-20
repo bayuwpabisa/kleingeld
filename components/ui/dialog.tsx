@@ -84,7 +84,9 @@ export function Dialog({
         "mx-0 mt-auto mb-0 max-h-[calc(100dvh-2rem)] w-full max-w-full rounded-t-2xl",
         // Desktop: centered, 480–560px.
         "lg:m-auto lg:w-[calc(100%-4rem)] lg:max-w-[560px] lg:rounded-2xl",
-        "border-0 bg-surface p-0 text-fg shadow-overlay backdrop:bg-black/40",
+        // High contrast drops the shadow and repaints the fill as the
+        // page's, so a border keeps the dialog apart from the page.
+        "border-0 bg-surface p-0 text-fg shadow-overlay backdrop:bg-black/40 forced-colors:border",
         className,
       )}
     >

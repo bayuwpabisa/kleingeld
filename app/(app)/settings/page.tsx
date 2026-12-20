@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+
 import { PageHeader } from "@/components/app-shell/page-header";
-import { PagePlaceholder } from "@/components/app-shell/page-placeholder";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { Card } from "@/components/ui/card";
 import { SignOutButton } from "@/features/auth/components/sign-out-button";
@@ -9,6 +9,8 @@ import {
   UserCard,
   UserCardSkeleton,
 } from "@/features/auth/components/user-card";
+import { CategorySettingsSkeleton } from "@/features/categories/components/category-settings";
+import { CategorySettingsSection } from "@/features/categories/components/category-settings-section";
 
 export const metadata: Metadata = { title: "Pengaturan" };
 
@@ -20,7 +22,9 @@ export default function SettingsPage() {
         description="Kategori, tampilan, dan akun."
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
-        <PagePlaceholder>Daftar kategori akan tampil di sini.</PagePlaceholder>
+        <Suspense fallback={<CategorySettingsSkeleton />}>
+          <CategorySettingsSection />
+        </Suspense>
         <div className="flex flex-col gap-6">
           <Card
             as="section"

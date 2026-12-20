@@ -10,6 +10,7 @@ const commitlintConfig = {
         "transactions",
         "budgets",
         "bills",
+        "categories",
         "dashboard",
         "auth",
         "ui",

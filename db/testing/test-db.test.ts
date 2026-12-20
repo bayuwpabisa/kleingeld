@@ -2,13 +2,18 @@
  * @jest-environment node
  */
 import { categories } from "../schema";
-import { createTestDb, createTestUser, type TestDb } from "./test-db";
+import {
+  createTestDb,
+  createTestUser,
+  TEST_DB_TIMEOUT,
+  type TestDb,
+} from "./test-db";
 
 let db: TestDb;
 
 beforeAll(async () => {
   db = await createTestDb();
-});
+}, TEST_DB_TIMEOUT);
 
 afterAll(async () => {
   await db.close();

@@ -67,6 +67,11 @@ export function SegmentedControl<T extends string>({
               className={cn(
                 "flex flex-1 items-center justify-center rounded-full border border-transparent px-3 text-sm whitespace-nowrap text-fg-muted transition-colors hover:text-fg",
                 "peer-checked:border-border-strong peer-checked:bg-surface peer-checked:font-medium peer-checked:text-fg",
+                // High contrast repaints fills and borders alike (the
+                // transparent ones show too), so the choice gets `Highlight`
+                // and opts out of the repainting, which would paint the page's
+                // colour behind its text (as in ChipRadioGroup).
+                "forced-colors:peer-checked:border-[Highlight] forced-colors:peer-checked:bg-[Highlight] forced-colors:peer-checked:text-[HighlightText] forced-colors:peer-checked:forced-color-adjust-none forced-colors:peer-focus-visible:outline-[Highlight]",
                 "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary",
               )}
             >

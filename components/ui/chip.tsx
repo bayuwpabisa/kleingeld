@@ -82,7 +82,12 @@ type ChipRadioGroupProps<T extends string> = {
  * Where the row does not fit (a 320px phone), chips wrap to the next line;
  * they never shrink, so no label is cut off.
  * Native radios: Tab into the group, arrow keys between options. The chosen
- * chip is marked by its fill and weight, and by `checked` for screen readers.
+ * chip is marked by its fill and weight, and by `checked` for screen readers;
+ * in high contrast (`forced-colors`) by `Highlight`, as every fill and border
+ * there is repainted alike. That chip opts out of the repainting
+ * (`forced-color-adjust: none`), else the browser paints the page's colour
+ * behind its text and covers it; its focus ring is then set to `Highlight`,
+ * the colour the browser gives every other ring there.
  */
 export function ChipRadioGroup<T extends string>({
   legend,
@@ -118,6 +123,7 @@ export function ChipRadioGroup<T extends string>({
               chipIdle,
               "inline-flex cursor-pointer items-center px-3.5",
               "peer-checked:border-primary peer-checked:bg-primary-soft peer-checked:font-medium peer-checked:text-primary",
+              "forced-colors:peer-checked:border-[Highlight] forced-colors:peer-checked:bg-[Highlight] forced-colors:peer-checked:text-[HighlightText] forced-colors:peer-checked:forced-color-adjust-none forced-colors:peer-focus-visible:outline-[Highlight]",
               "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary",
             )}
           >

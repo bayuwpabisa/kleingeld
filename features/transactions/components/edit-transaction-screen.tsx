@@ -9,6 +9,9 @@ import { buttonClasses } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { ApiError } from "@/lib/api/client";
+import { useAppDispatch } from "@/lib/store/hooks";
+import { deleteConfirmed } from "@/lib/store/transaction-editor-slice";
+import { useResetOnHide } from "@/lib/use-reset-on-hide";
 
 import { useDeleteTransaction } from "../api/use-delete-transaction";
 import { useTransaction } from "../api/use-transaction";
@@ -31,7 +34,11 @@ export function EditTransactionScreen() {
   const transaction = useTransaction(id);
   const update = useUpdateTransaction();
   const remove = useDeleteTransaction();
+  const dispatch = useAppDispatch();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Next keeps a hidden page's state; the delete question must not be open
+  // again when the user comes back to this transaction.
+  useResetOnHide(() => setConfirmDelete(false));
 
   if (transaction.data) {
     return (
@@ -49,6 +56,9 @@ export function EditTransactionScreen() {
           onClose={() => setConfirmDelete(false)}
           onConfirm={(deleteId) => {
             setConfirmDelete(false);
+            // Back on the list, the row in this one's place gets the focus
+            // (use-focus-after-transaction-delete.ts).
+            dispatch(deleteConfirmed(deleteId));
             remove.mutate(deleteId);
             router.push("/transactions");
           }}

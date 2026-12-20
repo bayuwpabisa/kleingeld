@@ -75,6 +75,59 @@ describe("useListQuery", () => {
     expect(window.history.length).toBe(before + 1);
   });
 
+  // Two changes before the hook renders again (e.g. the search box's
+  // debounced search lands, then a chip is clicked in the same frame): the
+  // second must build on the URL, not on the query of the last render.
+  describe("two changes before the next render", () => {
+    it("keeps a search when the type changes right after it", () => {
+      const { result } = setup("/transactions");
+      const { setFilters } = result.current;
+
+      act(() => {
+        setFilters({ q: "kopi" }, { replace: true });
+        setFilters({ type: "expense" });
+      });
+
+      expect(window.location.search).toBe("?q=kopi&type=expense");
+    });
+
+    it("keeps a new filter when the order changes right after it", () => {
+      const { result } = setup("/transactions");
+      const { setFilters, setSort } = result.current;
+
+      act(() => {
+        setFilters({ type: "income" });
+        setSort({ sort: "amount", order: "asc" });
+      });
+
+      expect(window.location.search).toBe("?type=income&sort=amount&order=asc");
+    });
+
+    it("keeps a new filter when the page changes right after it", () => {
+      const { result } = setup("/transactions");
+      const { setFilters, setPage } = result.current;
+
+      act(() => {
+        setFilters({ type: "income" });
+        setPage(2);
+      });
+
+      expect(window.location.search).toBe("?type=income&page=2");
+    });
+
+    it("keeps a new order when the filters are cleared right after it", () => {
+      const { result } = setup("/transactions?q=kopi");
+      const { setSort, clearFilters } = result.current;
+
+      act(() => {
+        setSort({ sort: "amount", order: "asc" });
+        clearFilters();
+      });
+
+      expect(window.location.search).toBe("?sort=amount&order=asc");
+    });
+  });
+
   it("clears the filters but keeps the order", () => {
     const { result } = setup(
       "/transactions?q=kopi&from=2026-11-01&to=2026-11-30&sort=amount&page=2",

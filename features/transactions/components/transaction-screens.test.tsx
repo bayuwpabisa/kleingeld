@@ -2,18 +2,24 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { useParams, useRouter } from "next/navigation";
+import { Activity } from "react";
 
 import { ApiError, apiFetch } from "@/lib/api/client";
 import type { CategoryDto } from "@/schemas/category";
 import type { TransactionDto } from "@/schemas/transaction";
 import { renderWithProviders } from "@/test/render-with-providers";
+import { PHONE_WIDTH, setViewportWidth } from "@/test/viewport";
 
 import { EditTransactionScreen } from "./edit-transaction-screen";
 import { NewTransactionScreen } from "./new-transaction-screen";
+import { TransactionList } from "./transaction-list";
 
 jest.mock("next/navigation", () => ({
   useRouter: jest.fn(),
   useParams: jest.fn(),
+  // The list (last test) reads its query from the URL: none here.
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/transactions",
 }));
 jest.mock("@/lib/api/client", () => ({
   ...jest.requireActual("@/lib/api/client"),
@@ -25,7 +31,13 @@ const push = jest.fn();
 
 const MAKAN = "3f1c2b4e-8a7d-4c5e-9f60-1a2b3c4d5e6f";
 const categories: CategoryDto[] = [
-  { id: MAKAN, name: "Makan", type: "expense", icon: "utensils" },
+  {
+    id: MAKAN,
+    name: "Makan",
+    type: "expense",
+    icon: "utensils",
+    isDefault: true,
+  },
 ];
 const existing: TransactionDto = {
   id: "0b6e5f00-0000-4000-8000-000000000001",
@@ -34,6 +46,7 @@ const existing: TransactionDto = {
   date: "2026-11-01",
   note: "Makan siang",
   category: { id: MAKAN, name: "Makan", icon: "utensils" },
+  bill: null,
   createdAt: "2026-11-01T05:00:00.000Z",
   updatedAt: "2026-11-01T05:00:00.000Z",
 };
@@ -58,6 +71,14 @@ afterEach(() => {
   fetchApi.mockReset();
 });
 
+function newScreen(mode: "visible" | "hidden") {
+  return (
+    <Activity mode={mode}>
+      <NewTransactionScreen />
+    </Activity>
+  );
+}
+
 describe("NewTransactionScreen", () => {
   it("saves and goes back to the list", async () => {
     renderWithProviders(<NewTransactionScreen />);
@@ -78,6 +99,49 @@ describe("NewTransactionScreen", () => {
         "/api/transactions",
         expect.objectContaining({ method: "POST" }),
       ),
+    );
+  });
+
+  // With cacheComponents, Next hides a page it leaves (<Activity>) and keeps
+  // its state: the form showed the saved values again, ready to save twice.
+  it("starts empty when opened again after saving", async () => {
+    const { rerender } = renderWithProviders(newScreen("visible"));
+
+    await userEvent.type(
+      await screen.findByRole("textbox", { name: "Nominal" }),
+      "12000",
+    );
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: "Kategori" }),
+      "Makan",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    // Still filled while the list is on its way.
+    expect(screen.getByRole("textbox", { name: "Nominal" })).toHaveValue(
+      "12.000",
+    );
+
+    rerender(newScreen("hidden"));
+    rerender(newScreen("visible"));
+
+    expect(await screen.findByRole("textbox", { name: "Nominal" })).toHaveValue(
+      "",
+    );
+    expect(screen.getByRole("combobox", { name: "Kategori" })).toHaveValue("");
+  });
+
+  it("keeps an unsaved draft when the page comes back", async () => {
+    const { rerender } = renderWithProviders(newScreen("visible"));
+
+    await userEvent.type(
+      await screen.findByRole("textbox", { name: "Nominal" }),
+      "12000",
+    );
+    rerender(newScreen("hidden"));
+    rerender(newScreen("visible"));
+
+    expect(screen.getByRole("textbox", { name: "Nominal" })).toHaveValue(
+      "12.000",
     );
   });
 
@@ -131,6 +195,34 @@ describe("EditTransactionScreen", () => {
     );
   });
 
+  // The delete question is a one-off: it must not greet the user again when
+  // they come back to this transaction (Next keeps hidden pages' state).
+  it("closes the delete sheet when the page is left", async () => {
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <EditTransactionScreen />
+      </Activity>
+    );
+    const { rerender } = renderWithProviders(page("visible"));
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Hapus transaksi" }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "Hapus transaksi ini?" }),
+    ).toBeInTheDocument();
+
+    rerender(page("hidden"));
+    rerender(page("visible"));
+
+    expect(
+      await screen.findByRole("button", { name: "Hapus transaksi" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Hapus transaksi ini?" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("says when the transaction does not exist", async () => {
     jest.mocked(useParams).mockReturnValue({ id: "tidak-ada" });
     renderWithProviders(<EditTransactionScreen />);
@@ -149,5 +241,126 @@ describe("EditTransactionScreen", () => {
     const { container } = renderWithProviders(<EditTransactionScreen />);
     await screen.findByRole("button", { name: "Hapus transaksi" });
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+// Phones delete on this page, then go back to the list, which Next kept
+// hidden (<Activity>). The row that was opened is gone, so the list moves
+// the focus to the row in its place (audit F4).
+describe("back on the phone list after a delete", () => {
+  const row = (id: string, note: string, date: string): TransactionDto => ({
+    ...existing,
+    id,
+    note,
+    date,
+  });
+  let rows: TransactionDto[];
+
+  beforeEach(() => {
+    setViewportWidth(PHONE_WIDTH);
+    rows = [
+      row("0b6e5f00-0000-4000-8000-000000000010", "Pertama", "2026-11-03"),
+      { ...existing, note: "Kedua", date: "2026-11-02" },
+      row("0b6e5f00-0000-4000-8000-000000000012", "Ketiga", "2026-11-01"),
+    ];
+    fetchApi.mockImplementation(async (path, init) => {
+      if (path === "/api/categories") return categories;
+      if (path.startsWith("/api/transactions/summary")) {
+        const total = rows.reduce((sum, t) => sum + t.amount, 0);
+        return {
+          income: { total: 0, count: 0 },
+          expense: { total, count: rows.length },
+          balance: -total,
+        };
+      }
+      if (init?.method === "DELETE") {
+        rows = rows.filter((t) => t.id !== existing.id);
+        return undefined;
+      }
+      if (path === `/api/transactions/${existing.id}`) {
+        const found = rows.find((t) => t.id === existing.id);
+        // Like the API: gone after the delete.
+        if (!found) {
+          throw new ApiError({ status: 404, code: "not_found", message: "x" });
+        }
+        return found;
+      }
+      // The list: "/api/transactions", with or without a query string.
+      if (/^\/api\/transactions(\?|$)/.test(path)) {
+        return { data: rows, page: 1, pageSize: 20, total: rows.length };
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+  });
+
+  function pages(list: "visible" | "hidden", edit: "visible" | "hidden") {
+    return (
+      <>
+        <Activity mode={list}>
+          <TransactionList />
+        </Activity>
+        <Activity mode={edit}>
+          <EditTransactionScreen />
+        </Activity>
+      </>
+    );
+  }
+
+  it("focuses the row now in the deleted one's place", async () => {
+    const { rerender } = renderWithProviders(pages("visible", "hidden"));
+    await screen.findByRole("link", { name: /Kedua/ });
+
+    // Open the row's edit page, delete, and come back.
+    rerender(pages("hidden", "visible"));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Hapus transaksi" }),
+    );
+    const sheet = await screen.findByRole("dialog", {
+      name: "Hapus transaksi ini?",
+    });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Hapus" }));
+    expect(push).toHaveBeenCalledWith("/transactions");
+    rerender(pages("visible", "hidden"));
+
+    await waitFor(
+      () => expect(screen.getByRole("link", { name: /Ketiga/ })).toHaveFocus(),
+      { timeout: 1000 },
+    );
+    expect(
+      screen.queryByRole("link", { name: /Kedua/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  // The row comes back while the list is still hidden; nothing has taken
+  // the focus yet, so the row itself gets it (audit 22 Nov, A4).
+  it("focuses the row itself when the delete failed", async () => {
+    const answer = fetchApi.getMockImplementation();
+    fetchApi.mockImplementation(async (path, init) => {
+      if (init?.method === "DELETE") throw new TypeError("Failed to fetch");
+      if (!answer) throw new Error("No API mock");
+      return answer(path, init);
+    });
+    const { rerender } = renderWithProviders(pages("visible", "hidden"));
+    await screen.findByRole("link", { name: /Kedua/ });
+
+    rerender(pages("hidden", "visible"));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Hapus transaksi" }),
+    );
+    const sheet = await screen.findByRole("dialog", {
+      name: "Hapus transaksi ini?",
+    });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Hapus" }));
+    expect(
+      await screen.findByText(
+        "Transaksi gagal dihapus. Periksa koneksi lalu coba lagi.",
+      ),
+    ).toBeInTheDocument();
+    rerender(pages("visible", "hidden"));
+
+    await waitFor(
+      () => expect(screen.getByRole("link", { name: /Kedua/ })).toHaveFocus(),
+      { timeout: 1000 },
+    );
   });
 });

@@ -8,13 +8,18 @@ import {
   ilike,
   lte,
   or,
+  sql,
   sum,
   type SQL,
 } from "drizzle-orm";
 
-import { categories, transactions } from "@/db/schema";
+import { bills, categories, transactions } from "@/db/schema";
 import type { AppDb, DbExecutor } from "@/db/types";
 import type {
+  CategoryTotal,
+  CategoryTotalsQuery,
+  MonthlyTotal,
+  MonthlyTrendQuery,
   TransactionDto,
   TransactionFilters,
   TransactionInput,
@@ -24,6 +29,8 @@ import type {
   TransactionType,
   TransactionUpdate,
 } from "@/schemas/transaction";
+
+import { monthRange, monthsBetween } from "../periods";
 
 // Server only. Every function takes the signed-in user's id and scopes each
 // query to it, so one user can never read or change another user's rows.
@@ -40,6 +47,10 @@ const dtoColumns = {
   amount: transactions.amount,
   date: transactions.date,
   note: transactions.note,
+  billId: transactions.billId,
+  billPeriod: transactions.billPeriod,
+  // From a left join, so null without a bill.
+  billName: bills.name,
   createdAt: transactions.createdAt,
   updatedAt: transactions.updatedAt,
   category: {
@@ -49,15 +60,30 @@ const dtoColumns = {
   },
 };
 
-// What Drizzle returns for dtoColumns: the DTO, but with Date timestamps.
-type DtoRow = Omit<TransactionDto, "createdAt" | "updatedAt"> & {
+// What Drizzle returns for dtoColumns: the DTO, but with Date timestamps and
+// the bill link as three columns.
+type DtoRow = Omit<TransactionDto, "bill" | "createdAt" | "updatedAt"> & {
+  billId: string | null;
+  billPeriod: string | null;
+  billName: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
 
-function toDto(row: DtoRow): TransactionDto {
+function toDto({
+  billId,
+  billPeriod,
+  billName,
+  ...row
+}: DtoRow): TransactionDto {
   return {
     ...row,
+    // A check constraint keeps the link columns both set or both null, and
+    // the foreign key keeps the bill there while it is set.
+    bill:
+      billId && billPeriod && billName !== null
+        ? { id: billId, period: billPeriod, name: billName }
+        : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -70,7 +96,8 @@ function selectDtos(db: DbExecutor) {
   return db
     .select(dtoColumns)
     .from(transactions)
-    .innerJoin(categories, eq(categories.id, transactions.categoryId));
+    .innerJoin(categories, eq(categories.id, transactions.categoryId))
+    .leftJoin(bills, eq(bills.id, transactions.billId));
 }
 
 async function findOwned(db: DbExecutor, userId: string, id: string) {
@@ -200,7 +227,72 @@ export async function summarizeTransactions(
   return { income, expense, balance: income.total - expense.total };
 }
 
-export function getTransaction(db: AppDb, userId: string, id: string) {
+/**
+ * Income and expense per month for every month from `from` to `to`
+ * ("YYYY-MM", both included), oldest first. A month without rows is 0.
+ */
+export async function monthlyTotals(
+  db: AppDb,
+  userId: string,
+  { from, to }: MonthlyTrendQuery,
+): Promise<MonthlyTotal[]> {
+  // Drizzle has no helper that groups dates by month, so this one
+  // expression is SQL. `date` has no time zone, so no conversion happens.
+  const month = sql<string>`to_char(${transactions.date}, 'YYYY-MM')`;
+  const rows = await db
+    .select({
+      month,
+      type: transactions.type,
+      total: sum(transactions.amount).mapWith(Number),
+    })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.userId, userId),
+        gte(transactions.date, monthRange(from).from),
+        lte(transactions.date, monthRange(to).to),
+      ),
+    )
+    .groupBy(month, transactions.type);
+
+  const totalOf = (value: string, type: TransactionType) =>
+    rows.find((r) => r.month === value && r.type === type)?.total ?? 0;
+  return monthsBetween(from, to).map((value) => ({
+    month: value,
+    income: totalOf(value, "income"),
+    expense: totalOf(value, "expense"),
+  }));
+}
+
+/**
+ * The user's transactions of one type added up per category, largest total
+ * first; equal totals by category name. Categories without rows are left out.
+ */
+export function totalsByCategory(
+  db: AppDb,
+  userId: string,
+  query: CategoryTotalsQuery,
+): Promise<CategoryTotal[]> {
+  const total = sum(transactions.amount).mapWith(Number);
+  return db
+    .select({
+      category: {
+        id: categories.id,
+        name: categories.name,
+        icon: categories.icon,
+      },
+      total,
+      count: count(),
+    })
+    .from(transactions)
+    .innerJoin(categories, eq(categories.id, transactions.categoryId))
+    .where(filterConditions(userId, query))
+    .groupBy(categories.id)
+    .orderBy(desc(total), asc(categories.name));
+}
+
+/** Also inside a transaction, e.g. to read back a bill payment. */
+export function getTransaction(db: DbExecutor, userId: string, id: string) {
   return findOwned(db, userId, id);
 }
 

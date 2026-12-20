@@ -108,6 +108,8 @@ export function TransactionTable({
                   size="sm"
                   disabled={saving}
                   aria-label={`Ubah ${title}`}
+                  // Takes the focus when a row next to it is deleted.
+                  data-focus-id={transaction.id}
                   onClick={() =>
                     dispatch(editorOpened({ mode: "edit", id: transaction.id }))
                   }

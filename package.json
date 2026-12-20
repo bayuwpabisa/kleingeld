@@ -1,6 +1,6 @@
 {
   "name": "kleingeld",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "engines": {
     "node": "24.x"
@@ -13,6 +13,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --experimental-vm-modules --disable-warning=ExperimentalWarning node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules --disable-warning=ExperimentalWarning node_modules/jest/bin/jest.js --watch",
+    "lighthouse": "tsx scripts/lighthouse.ts",
+    "lighthouse:app": "tsx scripts/lighthouse.ts --app",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky",
@@ -35,12 +37,14 @@
     "react-dom": "19.3.0",
     "react-hook-form": "^7.91.0",
     "react-redux": "^9.3.1",
+    "recharts": "^3.11.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^21.2.4",
     "@electric-sql/pglite": "^0.5.13",
+    "@lhci/cli": "^0.16.1",
     "@next/env": "16.4.6",
     "@tailwindcss/turbopack": "^4",
     "@testing-library/dom": "^10.4.2",

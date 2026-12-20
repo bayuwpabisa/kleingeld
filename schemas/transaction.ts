@@ -17,30 +17,40 @@ export const MAX_SEARCH_LENGTH = 100;
 export const SORT_FIELDS = ["date", "amount"] as const;
 export const SORT_ORDERS = ["asc", "desc"] as const;
 
+/**
+ * Whole rupiah, always positive. Shared with budget limits
+ * (schemas/budget.ts), so both forms give the same messages.
+ */
+export const amountField = z
+  .number({
+    // An empty amount field in the form gives undefined or NaN.
+    error: (issue) =>
+      issue.input === undefined || Number.isNaN(issue.input)
+        ? "Isi nominal"
+        : "Nominal harus berupa angka",
+  })
+  .int({ error: "Nominal harus bilangan bulat" })
+  .positive({ error: "Nominal harus lebih dari 0" })
+  .max(MAX_AMOUNT, { error: "Nominal maksimal Rp1.000.000.000.000" });
+
+export const categoryIdField = z.uuid({ error: "Pilih kategori" });
+
+/** A calendar date without a time zone, "YYYY-MM-DD". */
+export const dateField = z.iso.date({
+  error: (issue) =>
+    issue.input === "" || issue.input === undefined
+      ? "Pilih tanggal"
+      : "Tanggal tidak valid",
+});
+
 const fields = {
   type: z.enum(TRANSACTION_TYPES, {
     error: "Pilih pemasukan atau pengeluaran",
   }),
-  categoryId: z.uuid({ error: "Pilih kategori" }),
-  // Whole rupiah. The sign is in `type`, so the amount is always positive.
-  amount: z
-    .number({
-      // An empty amount field in the form gives undefined or NaN.
-      error: (issue) =>
-        issue.input === undefined || Number.isNaN(issue.input)
-          ? "Isi nominal"
-          : "Nominal harus berupa angka",
-    })
-    .int({ error: "Nominal harus bilangan bulat" })
-    .positive({ error: "Nominal harus lebih dari 0" })
-    .max(MAX_AMOUNT, { error: "Nominal maksimal Rp1.000.000.000.000" }),
-  // A calendar date without a time zone, "YYYY-MM-DD".
-  date: z.iso.date({
-    error: (issue) =>
-      issue.input === "" || issue.input === undefined
-        ? "Pilih tanggal"
-        : "Tanggal tidak valid",
-  }),
+  categoryId: categoryIdField,
+  // The sign is in `type`, so the amount is always positive.
+  amount: amountField,
+  date: dateField,
   // A blank note is stored as null. A missing note stays missing, so an
   // update without `note` leaves the old note alone.
   note: z
@@ -55,7 +65,7 @@ const fields = {
 
 // strictObject: unknown keys such as `userId` are rejected, not ignored.
 // This message covers problems with the body itself; fields have their own.
-const bodyOptions = {
+export const bodyOptions = {
   error: (issue: z.core.$ZodRawIssue) =>
     issue.code === "unrecognized_keys"
       ? `Field tidak dikenal: ${issue.keys.join(", ")}`
@@ -125,12 +135,66 @@ export const transactionListQuerySchema = z
   .object(listQueryFields)
   .refine(rangeInOrder.check, rangeInOrder.options);
 
+/** The longest trend GET /api/transactions/trend gives: two years. */
+export const MAX_TREND_MONTHS = 24;
+
+/** "YYYY-MM" with a real month. */
+export const monthField = (error: string) =>
+  z.string({ error }).regex(/^\d{4}-(0[1-9]|1[0-2])$/, { error });
+
+function monthCount(from: string, to: string) {
+  const [fromYear = 0, fromMonth = 1] = from.split("-").map(Number);
+  const [toYear = 0, toMonth = 1] = to.split("-").map(Number);
+  return (toYear - fromYear) * 12 + (toMonth - fromMonth) + 1;
+}
+
+/** GET /api/transactions/trend: the first and the last month, both included. */
+export const monthlyTrendQuerySchema = z
+  .object({
+    from: monthField("Bulan awal tidak valid"),
+    to: monthField("Bulan akhir tidak valid"),
+  })
+  .refine((range) => range.from <= range.to, {
+    error: "Bulan awal harus sebelum bulan akhir",
+    path: ["to"],
+  })
+  .refine((range) => monthCount(range.from, range.to) <= MAX_TREND_MONTHS, {
+    error: `Rentang maksimal ${MAX_TREND_MONTHS} bulan`,
+    path: ["to"],
+  });
+
+/** GET /api/transactions/by-category: one type, in an optional date range. */
+export const categoryTotalsQuerySchema = z
+  .object({
+    type: z.enum(TRANSACTION_TYPES, { error: "Tipe tidak valid" }),
+    from: listQueryFields.from,
+    to: listQueryFields.to,
+  })
+  .refine(rangeInOrder.check, rangeInOrder.options);
+
 export type TransactionInput = z.infer<typeof transactionInputSchema>;
 export type TransactionUpdate = z.infer<typeof transactionUpdateSchema>;
 export type TransactionFilters = z.infer<typeof transactionFiltersSchema>;
 export type TransactionListQuery = z.infer<typeof transactionListQuerySchema>;
 export type TransactionSort = TransactionListQuery["sort"];
 export type SortOrder = TransactionListQuery["order"];
+export type MonthlyTrendQuery = z.infer<typeof monthlyTrendQuerySchema>;
+export type CategoryTotalsQuery = z.infer<typeof categoryTotalsQuerySchema>;
+
+/** One month of GET /api/transactions/trend; a month without rows is 0. */
+export type MonthlyTotal = {
+  /** "YYYY-MM" */
+  month: string;
+  income: number;
+  expense: number;
+};
+
+/** One category of GET /api/transactions/by-category. */
+export type CategoryTotal = {
+  category: { id: string; name: string; icon: string };
+  total: number;
+  count: number;
+};
 
 /** Totals of the filtered transactions, from GET /api/transactions/summary. */
 export type TransactionSummary = {
@@ -148,6 +212,12 @@ export type TransactionDto = {
   date: string;
   note: string | null;
   category: { id: string; name: string; icon: string };
+  /**
+   * The bill month ("YYYY-MM") this transaction pays, with the bill's current
+   * name; null for any other transaction. Set only by
+   * POST /api/bills/[id]/payments (and again by POST /api/bills/restore).
+   */
+  bill: { id: string; period: string; name: string } | null;
   createdAt: string;
   updatedAt: string;
 };

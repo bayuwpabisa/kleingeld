@@ -13,7 +13,8 @@ import { TransactionDialogs } from "@/features/transactions/components/transacti
 /**
  * App frame, mobile first (DESIGN.md, Spacing dan layout): top bar and bottom
  * nav on phones, a 240px sidebar from lg up. The bottom padding keeps the last
- * content clear of the bottom nav.
+ * content clear of the bottom nav, and of a shown toast (--toast-space,
+ * app/globals.css), so the last control can scroll out from under it.
  *
  * proxy.ts keeps signed-out visitors out. The user card checks the session
  * itself (lib/session.ts); it is the only part that waits for the request,
@@ -38,7 +39,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         <main
           id="konten"
           tabIndex={-1}
-          className="mx-auto flex w-full max-w-300 flex-1 flex-col gap-6 px-5 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none lg:px-8 lg:py-8"
+          className="mx-auto flex w-full max-w-300 flex-1 flex-col gap-6 px-5 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom)+var(--toast-space,0px))] outline-none lg:px-8 lg:pt-8 lg:pb-[calc(2rem+var(--toast-space,0px))]"
         >
           {children}
         </main>

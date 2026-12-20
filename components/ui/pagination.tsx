@@ -80,7 +80,11 @@ export function Pagination({
                 className={cn(
                   item,
                   entry === page
-                    ? "bg-primary font-medium text-on-primary"
+                    ? // `Highlight` in high contrast, where the fill is
+                      // repainted as the page's; opted out of the repainting
+                      // so no page colour is painted behind the number (focus
+                      // ring: app/globals.css).
+                      "bg-primary font-medium text-on-primary forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none"
                     : idle,
                 )}
                 aria-label={`Halaman ${entry}`}

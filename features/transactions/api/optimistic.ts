@@ -1,6 +1,8 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
-import { categoryKeys } from "@/features/categories/api/use-categories";
+import { billKeys } from "@/features/bills/api/keys";
+import { budgetKeys } from "@/features/budgets/api/keys";
+import { categoryKeys } from "@/features/categories/api/keys";
 import { ApiError } from "@/lib/api/client";
 import type { ToastOptions } from "@/lib/store/toast-slice";
 import type { CategoryDto } from "@/schemas/category";
@@ -58,6 +60,20 @@ export function updateLists(
   }
 }
 
+/**
+ * After every change, done or failed: refetch everything about transactions,
+ * the budgets, whose spending comes from the transactions, and the bills,
+ * whose months are paid by them. The bill mutations use it too: paying adds
+ * an expense, and a bill's name shows on its payments.
+ */
+export function refetchAfterChange(queryClient: QueryClient) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: transactionKeys.all }),
+    queryClient.invalidateQueries({ queryKey: budgetKeys.all }),
+    queryClient.invalidateQueries({ queryKey: billKeys.all }),
+  ]);
+}
+
 /** A transaction from any cached list or detail, for edits and undo. */
 export function findCachedTransaction(
   queryClient: QueryClient,
@@ -104,14 +120,15 @@ export function toInput(transaction: TransactionDto): TransactionInput {
 /**
  * The toast after a failed write. A refusal by the server (4xx) says why and
  * has no retry, since the same request would fail again; a network or server
- * failure offers "Coba lagi".
+ * failure offers "Coba lagi". Budgets and bills use it too (`subject`).
  */
 export function failureToast(
   action: "disimpan" | "dihapus",
   error: unknown,
   retry: () => void,
+  subject: "Transaksi" | "Budget" | "Tagihan" = "Transaksi",
 ): ToastOptions {
-  const base = `Transaksi gagal ${action}.`;
+  const base = `${subject} gagal ${action}.`;
   if (error instanceof ApiError && error.status < 500) {
     const reason =
       Object.values(error.fieldErrors).flat()[0] ??

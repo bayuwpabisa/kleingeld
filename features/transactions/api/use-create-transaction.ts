@@ -4,10 +4,10 @@ import { useToast } from "@/components/ui/toast";
 import type { TransactionDto, TransactionInput } from "@/schemas/transaction";
 
 import { insertTransaction } from "./cache";
-import { transactionKeys } from "./keys";
 import {
   cachedCategory,
   failureToast,
+  refetchAfterChange,
   restoreLists,
   snapshotLists,
   updateLists,
@@ -41,6 +41,9 @@ export function useCreateTransaction({
         date: input.date,
         note: input.note ?? null,
         category: cachedCategory(queryClient, input.categoryId),
+        // The transaction form never pays a bill (that is POST
+        // /api/bills/[id]/payments).
+        bill: null,
         createdAt: now,
         updatedAt: now,
       };
@@ -57,7 +60,7 @@ export function useCreateTransaction({
       toast.show({ message: successMessage });
     },
     onSettled() {
-      return queryClient.invalidateQueries({ queryKey: transactionKeys.all });
+      return refetchAfterChange(queryClient);
     },
   });
 
