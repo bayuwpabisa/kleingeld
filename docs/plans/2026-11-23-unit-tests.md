@@ -1,6 +1,6 @@
 # Plan 23 Nov 2026 (dikerjakan mulai 21 Des): unit/component test, celah coverage, dua temuan C3
 
-Status 21 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. Berikutnya U1.
+Status 21 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. Berikutnya U2 (dirinci dulu, lalu di-review).
 
 Format: klaim di Context memakai tabel dengan kolom bukti; hanya langkah berikutnya (dan langkah investigasi) ditulis detail; langkah lain dirinci setelah langkah sebelumnya selesai, lalu di-review bersama laporannya.
 
@@ -47,14 +47,17 @@ Production 20 Des, dipindah ke task ini atas keputusan user 21 Des (`docs/plans/
 
 | Temuan | Penyebab menurut kode | Status |
 |---|---|---|
-| 1a. Bayar tagihan → Urungkan: fokus jatuh ke `body` | `useFocusAfterPayment` menaruh fokus di nama tagihan di "Sudah dibayar" (`dibayar-{id}`, `bills.tsx:62`). F8 → Urungkan → `restoreFocus` (`toast.tsx:96-100`) mengembalikan fokus ke elemen itu, yang **masih ada**. Undo menghapus transaksinya (`use-pay-bill.ts:29-45`); setelah `refetchAfterChange` tagihan kembali belum dibayar, dan `dibayar-{id}` hilang bersama fokusnya. | **BELUM TERBUKTI** → U1 |
-| 1b. Hapus di hasil cari yang hanya berisi satu baris → Urungkan: fokus ke `body` | Setelah hapus, `useFocusAfterDelete` (`lib/use-focus-after-delete.ts:101-112`) memindahkan fokus ke kontrol pertama daftar (aksi empty state) atau `#konten`. Itu menjadi `returnFocusTo`. Urungkan → restore optimistik (`use-create-transaction.ts:33-53`) mengisi daftar lagi, dan empty state berikut fokusnya hilang. | **BELUM TERBUKTI** → U1 |
+| 1a. Bayar tagihan → Urungkan: fokus jatuh ke `body` | `useFocusAfterPayment` menaruh fokus di nama tagihan di "Sudah dibayar" (`dibayar-{id}`, `bills.tsx:62`). F8 → Urungkan → `restoreFocus` (`toast.tsx:96-100`) mengembalikan fokus ke elemen itu, yang **masih ada**. Undo menghapus transaksinya (`use-pay-bill.ts:29-45`); setelah `refetchAfterChange` tagihan kembali belum dibayar, dan `dibayar-{id}` hilang bersama fokusnya. | **Terbukti (U1)**, keyboard dan mouse |
+| 1b. Hapus di hasil cari yang hanya berisi satu baris → Urungkan: fokus ke `body` | Setelah hapus, `useFocusAfterDelete` (`lib/use-focus-after-delete.ts:101-112`) memindahkan fokus ke kontrol pertama daftar (aksi empty state) atau `#konten`. Itu menjadi `returnFocusTo`. Urungkan → restore optimistik (`use-create-transaction.ts:33-53`) mengisi daftar lagi, dan empty state berikut fokusnya hilang. | **Terbukti (U1)**: hilang 26 ms setelah fokus kembali |
+| 1c. **Baru (U1):** sama dengan 1b, tapi transaksinya pembayaran tagihan | Restore lewat `useRestoreBillPayment` (tidak optimistik): empty state hilang saat baris dengan id server tampil setelah refetch. | **Terbukti (U1)** |
 | 2. Setelah Keluar, halaman app terakhir tetap di DOM dalam keadaan tersembunyi (`<Activity>`), termasuk nama "Akun Demo" dan email; tidak ada nominal | `SignOutButton` berpindah di sisi klien: `router.replace("/")` + `router.refresh()` (`sign-out-button.tsx:38-40`), jadi pohon React tetap hidup. | Penyebab dari kode; isi DOM terlihat di C3 production |
 
 ## Keputusan (user, 21 Des)
 - **Cakupan:** dua temuan C3; test untuk celah nyata di logika dan komponen klien; batas coverage di Jest supaya CI gagal bila coverage turun. Server Component diserahkan ke Cypress (24 Nov), tanpa test unit.
 - **Keluar = muat ulang penuh:** setelah sign-out berhasil, `/` dibuka dengan navigasi browser penuh (`window.location.replace("/")`), sehingga React, Redux, cache query, dan semua halaman tersembunyi dibuang.
 - **Fokus setelah Urungkan = ke yang kembali** (bila penyebabnya terbukti): ke tombol Bayar tagihan itu (`bayar-{id}`) atau ke baris transaksi yang dipulihkan. Rancangan rincinya ditulis setelah U1; bila hasil U1 menuntut rancangan lain, user memilih lagi.
+
+- **Fokus setelah Urungkan (setelah U1):** fokus dipindah ke barang yang kembali **hanya bila fokus sudah jatuh ke `body`**. Alur yang sekarang benar tidak berubah.
 
 ## Tujuan dan batasan
 - Tujuan: tidak ada Urungkan yang meninggalkan fokus di `body`; tidak ada data akun di DOM setelah Keluar; setiap celah nyata punya test yang membuktikan perilaku, bukan sekadar menjalankan baris; CI menjaga coverage, termasuk logika kritis per file.
@@ -93,7 +96,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - Pengamatan, belum ditarik kesimpulan: hanya run pertama yang lambat. Di N1 semua test grafik pertama 19–21 s, sedangkan di run-run sesudahnya 1–2 s. Gap check kemarin juga run coverage pertama dan juga lambat (31–33 s per file). Dugaan: cache dingin (cache file OS atau cache transform Jest). Ini **BELUM TERBUKTI**, dan penting untuk U6 karena CI selalu mulai dengan cache dingin.
   - Coverage menambah waktu total: N2/N3 rata-rata 70 s, C1–C3 rata-rata 90 s (sekitar 29%). Untuk test grafik tidak ada pola yang tegas: di run C waktunya 1,2–2,3 s, di N2/N3 1,5–2,0 s.
   - Temuan untuk U7: AGENTS.md menulis Recharts "about 1 s alone, over 5 s in a full run right after a build". Run pertama hari ini, tanpa build, mencapai 19–21 s, jadi batas 20 s bisa terlampaui di run pertama.
-- [ ] **U1. Fokus setelah Urungkan: buktikan penyebab (detail; investigasi, tanpa perubahan kode).**
+- [x] **U1. Fokus setelah Urungkan: buktikan penyebab (detail; investigasi, tanpa perubahan kode).**
   1. `next dev`, agent-browser, 1440 terang. Probe mencatat `document.activeElement` setiap frame (tag, id, `data-focus-id`, `isConnected`) dari klik Urungkan sampai data selesai dimuat ulang. Setiap baris log mencatat keadaan yang diklaimnya (toast yang tampil, jumlah baris daftar).
   2. Alur: (a) bayar tagihan → F8 → Urungkan; (b) cari sampai daftar tinggal satu baris → hapus → F8 → Urungkan; pembanding: hapus di daftar biasa → Urungkan. (a) dan (b) juga lewat klik mouse pada Urungkan, karena fokus lalu berada di tombol toast yang ikut hilang.
   3. Urungkan lain dicek dengan cara yang sama: hapus budget, hapus tagihan, bayar dari kartu dashboard, hapus transaksi pembayaran tagihan (`useRestoreBillPayment`).
@@ -104,6 +107,41 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
      - barang yang dipulihkan bisa tidak tampil (halaman lain, sort/filter), jadi perlu fallback.
      Pemilik state ada di level fitur (pola `useFocusAfterPayment` / `useFocusAfterDelete`), bukan di `toast.tsx`, karena toast tidak tahu target fokusnya.
   6. User memilih bila rancangan berbeda dari keputusan di atas. Commit `docs: record the focus-after-undo cause`.
+
+  **Hasil U1 (21 Des, `next dev` 16.4.6 Turbopack, agent-browser 0.39.4, 1440×900 terang, akun demo).**
+  - Probe: `u1-probe-start.js` / `u1-probe-dump.js` di scratchpad sesi `273577113526`. Setiap frame dicatat `document.activeElement` dan `held`, yaitu elemen non-body terakhir yang memegang fokus, beserta `isConnected`-nya (`activeElement` tidak pernah menunjuk elemen yang sudah terlepas). Setiap baris juga mencatat teks toast, jumlah `bayar-*`/`dibayar-*`, jumlah dan id tiga baris pertama, dan apakah dialog terbuka. Log per alur: `u1-<alur>.log`.
+
+  | Alur | Fokus sebelum Urungkan (`returnFocusTo`) | Setelah Urungkan | Hasil |
+  |---|---|---|---|
+  | (a) bayar di /bills → F8 → Enter | `dibayar-{id}` (nama tagihan di "Sudah dibayar") | f83: kembali ke `dibayar-{id}`, masih ada. f225: toast "Tagihan kembali belum dibayar". f240 (2,1 s setelah Enter): refetch selesai (`bayar` 0→1), elemen **DETACHED** | **`body`** |
+  | (a) sama, klik mouse pada Urungkan | sama | klik memberi fokus ke tombol Urungkan; `restoreFocus` mengembalikannya ke `dibayar-{id}`; 0,6 s kemudian elemen itu DETACHED | **`body`** |
+  | (b) cari sampai satu baris → hapus → F8 → Enter | "Hapus filter" (aksi empty state, fallback `useFocusAfterDelete`) | f82: kembali ke "Hapus filter". f84 (26 ms kemudian): baris optimistik muncul, empty state hilang, tombol DETACHED | **`body`** |
+  | **(c) baru:** sama dengan (b), tapi transaksinya pembayaran tagihan (`useRestoreBillPayment`, tidak optimistik) | "Hapus filter" | f84: kembali ke "Hapus filter". f105 (0,3 s): baris dengan id server muncul, tombol DETACHED | **`body`** |
+  | Pembanding: hapus di daftar penuh → F8 → Enter | baris berikutnya ("Nasi padang") | tetap di baris itu. Baris yang dipulihkan muncul sebagai `optimistic-1` (f86) lalu diganti id server `677aeb4f…` (f100, 0,2 s kemudian) | benar |
+  | Hapus budget "Hiburan" → Urungkan | kartu berikutnya ("Makan") | tetap; budget kembali di tempatnya | benar |
+  | Hapus tagihan "Paket data", satu-satunya di "Belum dibayar" → Urungkan | tagihan berikutnya ("Sewa kos") | tetap; bagian "Belum dibayar" kembali | benar |
+  | Bayar dari kartu dashboard → Urungkan | judul kartu "Tagihan terdekat" | tetap | benar |
+
+  - **Penyebab terbukti:** `restoreFocus` (`toast.tsx:96-100`) mengembalikan fokus ke elemen yang benar, dan elemen itu masih ada. Diagnosis C3 ("memfokuskan elemen yang sudah hilang") keliru. Fokus hilang belakangan, karena Urungkan sendiri mengubah data sehingga elemen itu dihapus. Elemen itu memang hanya ada untuk keadaan setelah aksi: nama di "Sudah dibayar" ada karena tagihan sudah dibayar, empty state ada karena daftar kosong. Urungkan membalik keadaan itu, jadi tempat fokusnya ikut hilang. Alur yang benar adalah yang fokusnya ada di elemen yang tetap ada di kedua keadaan (baris atau kartu berikutnya, judul kartu).
+  - Jebakan 1 terbukti di pembanding: `optimistic-N` diganti id server sekitar 0,2 s kemudian.
+  - Belum dicek: 390 dan 1024 px, tema gelap, daftar transaksi di HP (infinite list) dan di dashboard ("Transaksi terakhir"). Semuanya masuk cek browser U2.
+
+  **Rancangan perbaikan (dipilih user 21 Des: "hanya bila fokus hilang", bukan "selalu ke barang yang kembali").** Fokus hanya dipindah bila sudah hilang (ada di `body`) ketika barang yang kembali tampil. Dengan aturan ini, alur yang sekarang sudah benar tidak berubah, dan fokus tidak direbut bila pengguna sudah pindah selama menunggu server.
+  - **Transaksi, (b) dan (c).** Pemilik state: `transaction-editor-slice` (UI state, hanya id), field baru `restoredId`. Pengisinya `onSuccess` restore di `useDeleteTransaction`, baik `useCreateTransaction` maupun `useRestoreBillPayment` (`createTransaction` mengembalikan `TransactionDto`, `requests.ts:10-14`, jadi id server tersedia). Hook baru di sebelah `use-focus-after-transaction-delete.ts`, dipakai oleh daftar yang sama.
+
+    | # | Keadaan | Kejadian | Tindakan |
+    |---|---|---|---|
+    | T1 | `restoredId` null | restore berhasil, id X | `restoredId = X` |
+    | T2 | `restoredId = X` | daftar menampilkan X dan fokus di `body` | fokus ke baris X (`data-focus-id`), lalu `restoredId = null` |
+    | T3 | `restoredId = X` | daftar menampilkan X, fokus **tidak** di `body` | tidak pindah; `restoredId = null` |
+    | T4 | `restoredId = X` | refetch selesai, X tidak tampil (halaman atau urutan lain) | bila fokus di `body`: kontrol pertama daftar, lalu `#konten`; `restoredId = null` |
+    | T5 | restore gagal | rollback (empty state kembali) atau baris tidak pernah muncul | bila fokus di `body`: kontrol pertama daftar, lalu `#konten`; toast gagal tetap seperti sekarang |
+    | T6 | daftar tersembunyi (`<Activity>`) | tampil lagi | T2–T4 dijalankan saat tampil, pola `useFocusAfterDelete` |
+    | T7 | `restoredId = X`, X masih `optimistic-N` | — | menunggu id server; tidak memfokuskan baris optimistik (jebakan 1) |
+
+  - **Tagihan, (a).** Pemilik state: `BillEditorProvider` (`bill-editor.tsx`), field baru `unpaid` (id tagihan). Pengisinya `onSuccess` undo di `usePayBill`. Hook baru dengan pola `useFocusAfterPayment`: tagihan tampil belum dibayar dan fokus di `body` → fokus ke `bayar-{id}`; fokus tidak di `body` → tidak pindah; undo gagal → `dibayar-{id}` masih ada dan fokus tetap; lalu `unpaid` dikosongkan. Di dashboard, fokus ada di judul kartu yang tidak hilang, jadi aturan "hanya bila di `body`" otomatis tidak berbuat apa-apa.
+  - Tidak ada perubahan di `toast.tsx`: toast tidak tahu barang mana yang kembali.
+  - Celah yang disengaja: di (b), antara baris optimistik muncul dan id server tiba (sekitar 0,2–2 s), fokus berada di `body`. Memfokuskan baris optimistik lalu memindahkannya lagi setelah id berganti menambah satu transisi dan satu remount; tidak kupilih kecuali user memintanya.
 - [ ] **U2. Fokus setelah Urungkan: perbaiki.** Selesai bila: setiap transisi di tabel U1 punya test yang terlihat merah lalu hijau (cek mutasi), full jest hijau, dan di browser kedua alur + pembanding tidak pernah meninggalkan fokus di `body`. Detail: setelah U1.
 - [ ] **U3. Keluar = muat ulang penuh.** Selesai bila: test (berhasil → navigasi penuh ke `/`; gagal → tetap di halaman + toast) merah lalu hijau, dan setelah Keluar DOM tidak memuat nama atau email akun. Detail: setelah U2. Bahan rincian: preseden `redirectToLogin` di `lib/query-client.ts` (navigasi penuh, bisa diganti di test lewat `onUnauthorized`); alasan memakai `replace`, bukan `assign`; kemungkinan balapan 401 dari refetch yang sedang berjalan dengan `replace("/")` (diamati, bukan langsung diperbaiki); nasib `useResetOnHide` di `SignOutButton` (dibuktikan sebelum dihapus). Saran review: U3 bisa dikerjakan sebelum U1/U2 karena kecil dan berdiri sendiri (user memutuskan).
 - [ ] **U4. Daftar celah.** Selesai bila: setiap cabang yang belum tercakup di file berputusan "test" atau "U4" pada tabel di atas punya satu putusan (**test**, **bukan perilaku**, atau **e2e**), dan jenis setiap file "Server Component pembungkus" sudah dicek dari isinya. Detail: setelah U3.
