@@ -1,0 +1,134 @@
+# Plan 23 Nov 2026 (dikerjakan mulai 21 Des): unit/component test, celah coverage, dua temuan C3
+
+Status 21 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. Berikutnya U1.
+
+Format: klaim di Context memakai tabel dengan kolom bukti; hanya langkah berikutnya (dan langkah investigasi) ditulis detail; langkah lain dirinci setelah langkah sebelumnya selesai, lalu di-review bersama laporannya.
+
+## Context
+Jadwal 23 Nov: "Unit/component test: format Rupiah, kalkulasi budget dan cicilan, custom hooks, komponen utama → logika kritis tercakup test". Sebagian besar sudah tercakup sejak task fitur, jadi task ini dimulai dari gap check, bukan menulis ulang.
+
+### Gap check 21 Des
+Full jest dengan coverage, `collectCoverageFrom` = `app`, `components`, `features`, `lib`, `schemas`, `db` tanpa test dan migrasi, provider bawaan (babel/istanbul). Bukti: scratchpad sesi 21 Des `280984001002/scratchpad/cov-run.log` dan `cov/coverage-summary.json`.
+
+| Klaim | Bukti |
+|---|---|
+| Total: statements 90,52% (4.059/4.484), branches 89,64%, functions 92,2%, lines 91,01% | `coverage-summary.json` › `total` |
+| 1.350 test, 1.347 lulus, 3 gagal, waktu 96 s | `cov-run.log`: "Tests: 3 failed, 1347 passed, 1350 total" |
+| Ketiga yang gagal adalah test grafik, "Exceeded timeout of 20000 ms" (`CHART_LOAD_TIMEOUT`), bukan assertion; file-nya 31–33 s | `cov-run.log`: FAIL `monthly-trend-loading` (31,5 s), `category-breakdown` (33,0 s), `monthly-trend` (33,0 s) |
+| Penyebab timeout = instrumentasi coverage | **Tidak terbukti (U0):** run pertama hari itu, **tanpa** coverage (N1), juga timeout (20,9 s); lima run berikutnya, dengan dan tanpa coverage, semuanya 1,2–2,3 s. Putusan menurut aturan U0: "dekat batas walau tanpa coverage". |
+| Run pertama dalam satu kondisi (cache dingin) yang lambat | **BELUM TERBUKTI.** Hanya dua titik data: N1 hari ini dan gap check kemarin (run coverage pertama). → bahan U6 |
+
+### Per file (S / B / F / L %, dari `coverage-summary.json`)
+| File | Jenis | Bukti jenis | Coverage | Putusan |
+|---|---|---|---|---|
+| `lib/money.ts` | logika | — | 100 / 100 / 100 / 100 | sudah tercakup; batas per file (U6) |
+| `features/budgets/budget-status.ts` | logika | — | 100 / 100 / 100 / 100 | sama |
+| `features/bills/bill-schedule.ts` | logika | — | 98,7 / 90,9 / 100 / 98,4 | sama |
+| `features/bills/bill-overview.ts` | logika | — | 98,1 / 91,7 / 100 / 98,0 | sama |
+| `features/transactions/periods.ts` | logika | — | 98,3 / **74,5** / 100 / 97,9 | test (U4–U5): label "Sejak …"/"Sampai …" (`periods.ts:86-87`) |
+| `lib/date.ts` | logika | — | 100 / **69,2** / 100 / 100 | cabang yang belum tercakup hanya default destrukturisasi `year = 0` (`date.ts:51`, `:61`) → kemungkinan "bukan perilaku"; diputuskan di U4 |
+| `lib/query-client.ts` | logika | — | 90 / 92,3 / 83,3 / 88,9 | U4 |
+| `features/auth/components/sign-in-options-from-url.tsx` | klien | `:1` `"use client"` | 0 | test (U5) |
+| `features/auth/components/user-card.tsx` | **Server Component** | `:15` `export async function`, `:16` `await requireUser()` | 0 | Cypress (24 Nov) |
+| `features/auth/components/redirect-if-signed-in.tsx` | **Server Component** | `:5` `export async function` | 0 | Cypress (24 Nov) |
+| `lib/auth-demo-plugin.ts`, `lib/auth.ts` | server | Jest tidak bisa memuat better-auth (ESM, AGENTS.md) | 0 | Cypress (sign-in demo dari ujung ke ujung) |
+| `budget-dialogs.tsx` | klien | — | B **65,6** | U4: cabang error/tepi |
+| `pay-bill-dialog.tsx` | klien | — | B **68,2** | U4 |
+| `transaction-dialogs.tsx` | klien | — | B **64,3** | U4 |
+| `delete-transaction-dialog.tsx` | klien | — | B **66,7** | U4 |
+| `bill-dialogs.tsx` | klien | — | B 75 | U4 |
+| `use-update-transaction.ts` / `use-delete-transaction.ts` | hook | — | B 62,5 / 66,7 | U4 |
+| Server Component pembungkus: `*-section.tsx`, `app/**/page.tsx`, `app/layout.tsx`, `app/(app)/layout.tsx` | server | pola file (dicek per file di U4) | 0 | Cypress |
+| `db/index.ts` | **kode app** (koneksi database) | diimpor route handler, mis. `app/api/bills/route.ts:1` | 0 | tetap dihitung; lihat U6 |
+| `app/dev/ui/*`, `db/seed.ts`, `db/load-env.ts`, `db/migrations/**` | bukan kode app | dev page dihapus sebelum v1.0; seed dan load-env hanya script | — | dikecualikan (U6) |
+
+### Dua temuan C3 rilis v0.3
+Production 20 Des, dipindah ke task ini atas keputusan user 21 Des (`docs/plans/2026-11-22-v0.3-release.md` › C3).
+
+| Temuan | Penyebab menurut kode | Status |
+|---|---|---|
+| 1a. Bayar tagihan → Urungkan: fokus jatuh ke `body` | `useFocusAfterPayment` menaruh fokus di nama tagihan di "Sudah dibayar" (`dibayar-{id}`, `bills.tsx:62`). F8 → Urungkan → `restoreFocus` (`toast.tsx:96-100`) mengembalikan fokus ke elemen itu, yang **masih ada**. Undo menghapus transaksinya (`use-pay-bill.ts:29-45`); setelah `refetchAfterChange` tagihan kembali belum dibayar, dan `dibayar-{id}` hilang bersama fokusnya. | **BELUM TERBUKTI** → U1 |
+| 1b. Hapus di hasil cari yang hanya berisi satu baris → Urungkan: fokus ke `body` | Setelah hapus, `useFocusAfterDelete` (`lib/use-focus-after-delete.ts:101-112`) memindahkan fokus ke kontrol pertama daftar (aksi empty state) atau `#konten`. Itu menjadi `returnFocusTo`. Urungkan → restore optimistik (`use-create-transaction.ts:33-53`) mengisi daftar lagi, dan empty state berikut fokusnya hilang. | **BELUM TERBUKTI** → U1 |
+| 2. Setelah Keluar, halaman app terakhir tetap di DOM dalam keadaan tersembunyi (`<Activity>`), termasuk nama "Akun Demo" dan email; tidak ada nominal | `SignOutButton` berpindah di sisi klien: `router.replace("/")` + `router.refresh()` (`sign-out-button.tsx:38-40`), jadi pohon React tetap hidup. | Penyebab dari kode; isi DOM terlihat di C3 production |
+
+## Keputusan (user, 21 Des)
+- **Cakupan:** dua temuan C3; test untuk celah nyata di logika dan komponen klien; batas coverage di Jest supaya CI gagal bila coverage turun. Server Component diserahkan ke Cypress (24 Nov), tanpa test unit.
+- **Keluar = muat ulang penuh:** setelah sign-out berhasil, `/` dibuka dengan navigasi browser penuh (`window.location.replace("/")`), sehingga React, Redux, cache query, dan semua halaman tersembunyi dibuang.
+- **Fokus setelah Urungkan = ke yang kembali** (bila penyebabnya terbukti): ke tombol Bayar tagihan itu (`bayar-{id}`) atau ke baris transaksi yang dipulihkan. Rancangan rincinya ditulis setelah U1; bila hasil U1 menuntut rancangan lain, user memilih lagi.
+
+## Tujuan dan batasan
+- Tujuan: tidak ada Urungkan yang meninggalkan fokus di `body`; tidak ada data akun di DOM setelah Keluar; setiap celah nyata punya test yang membuktikan perilaku, bukan sekadar menjalankan baris; CI menjaga coverage, termasuk logika kritis per file.
+- Bukan tujuan: 100% coverage; test unit untuk Server Component; test untuk better-auth di Jest; mengubah rancangan F8 atau `useFocusAfterDelete` di luar yang dibutuhkan perbaikan.
+- Gagal walau "jalan": test yang tetap lolos tanpa kode yang dijaganya (setiap test regresi diberi cek mutasi); batas coverage yang membuat CI gagal karena timeout, bukan karena coverage turun; angka yang dinaikkan dengan mengecualikan file app.
+
+## Langkah dan commit
+Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
+
+- [x] **U0. Plan + baseline timeout (detail).**
+  1. Sebelum mengukur: `git status`, port 3100, proses node, `ListAgents`; agent-browser tertutup; tidak ada build atau jest lain. Beban CPU (`Win32_Processor LoadPercentage`) dicatat sebelum setiap run.
+  2. Aturan keputusan, ditulis di sini sebelum run pertama:
+     - Enam full jest bergantian: N, C, N, C, N, C. N = `npm test` tanpa coverage; C = sama dengan `--coverage` dan `collectCoverageFrom` dari gap check, tanpa mengubah `jest.config.mjs`. Perintah gap check tidak tercatat di `cov-run.log`, jadi cara memberi polanya (argumen CLI atau config sementara di scratchpad) **BELUM TERBUKTI**. Run C sah bila jumlah statements di `total` sama dengan gap check (4.484), karena penyebut ini tidak bergantung pada test yang lulus.
+     - Setiap run: `--json --outputFile` ke scratchpad (satu file per run). Durasi per test ketiga file grafik diambil dari JSON itu.
+     - **"Coverage memperlambat" terbukti** bila di ketiga run N semua test grafik lulus dengan durasi maksimum ≤ 10 s, **dan** di setidaknya 2 dari 3 run C ada test grafik yang gagal timeout atau > 15 s.
+     - **"Dekat batas walau tanpa coverage"** bila ada run N dengan test grafik > 15 s atau gagal. Penyebabnya bukan coverage saja; dilaporkan, dan pilihan perbaikannya diputuskan bersama user di U6.
+     - **Tidak tegas** untuk hasil lain: dilaporkan apa adanya, tanpa kesimpulan.
+  3. Hasil (tabel per run: CPU, total waktu, durasi test grafik, lulus/gagal) dicatat di plan. Commit `docs: plan the unit test task` berisi plan ini + hasil U0.
+
+  **Hasil U0 (21 Des, 19.21–19.31 WIB).**
+  - Pemeriksaan awal: tidak ada sesi Kleingeld lain (`ListAgents`); tidak ada proses node; port 3100 kosong; Chrome yang berjalan adalah browser user (29 proses, tidak ada yang headless atau remote-debugging), bukan agent-browser; tidak ada build.
+  - Run C memakai config pembungkus di scratchpad (`jest.coverage.config.mjs`: config proyek + pola `{app,components,features,lib,schemas,db}/**/*.{ts,tsx}`, tanpa `*.test.*` dan `db/migrations/**`). Pola ini cocok dengan 223 file gap check; satu-satunya selisih, `db/types.ts`, hanya berisi tipe.
+  - Skrip: `u0-run.ps1` (satu run + CPU, memori bebas, jumlah proses node sebelum run, waktu, exit code) dan `u0-read.mjs` (membaca JSON hasil run). Log dan JSON per run: `u0-<run>.log` / `.json` / `.meta.txt` di scratchpad sesi `273577113526`.
+
+  | Run | CPU sebelum | Total | Test | Test pertama tiap file grafik (trend / breakdown / loading) |
+  |---|---|---|---|---|
+  | N1 | 28% | 96 s | 1.349/1.350, **1 gagal** | 19,5 / 19,4 / **20,9 timeout** |
+  | C1 | 38% | 90 s | 1.350/1.350 | 1,2 / 1,3 / 1,6 |
+  | N2 | 42% | 62 s | 1.350/1.350 | 1,9 / 1,8 / 2,0 |
+  | C2 | 35% | 84 s | 1.350/1.350 | 1,7 / 1,7 / 1,7 |
+  | N3 | 34% | 77 s | 1.350/1.350 | 1,8 / 1,6 / 1,5 |
+  | C3 | 37% | 96 s | 1.350/1.350 | 2,3 / 2,3 / 2,1 |
+
+  - Ketiga run C sah: statements 4.059/4.484 (90,52%), branches 89,64%, functions 92,2%, lines 91,01%, identik dengan gap check.
+  - **Putusan menurut aturan:** "coverage memperlambat" **tidak** terpenuhi (tidak ada run C yang gagal atau > 15 s). "Dekat batas walau tanpa coverage" **terpenuhi** oleh N1. Penyebab timeout bukan coverage.
+  - Pengamatan, belum ditarik kesimpulan: hanya run pertama yang lambat. Di N1 semua test grafik pertama 19–21 s, sedangkan di run-run sesudahnya 1–2 s. Gap check kemarin juga run coverage pertama dan juga lambat (31–33 s per file). Dugaan: cache dingin (cache file OS atau cache transform Jest). Ini **BELUM TERBUKTI**, dan penting untuk U6 karena CI selalu mulai dengan cache dingin.
+  - Coverage menambah waktu total: N2/N3 rata-rata 70 s, C1–C3 rata-rata 90 s (sekitar 29%). Untuk test grafik tidak ada pola yang tegas: di run C waktunya 1,2–2,3 s, di N2/N3 1,5–2,0 s.
+  - Temuan untuk U7: AGENTS.md menulis Recharts "about 1 s alone, over 5 s in a full run right after a build". Run pertama hari ini, tanpa build, mencapai 19–21 s, jadi batas 20 s bisa terlampaui di run pertama.
+- [ ] **U1. Fokus setelah Urungkan: buktikan penyebab (detail; investigasi, tanpa perubahan kode).**
+  1. `next dev`, agent-browser, 1440 terang. Probe mencatat `document.activeElement` setiap frame (tag, id, `data-focus-id`, `isConnected`) dari klik Urungkan sampai data selesai dimuat ulang. Setiap baris log mencatat keadaan yang diklaimnya (toast yang tampil, jumlah baris daftar).
+  2. Alur: (a) bayar tagihan → F8 → Urungkan; (b) cari sampai daftar tinggal satu baris → hapus → F8 → Urungkan; pembanding: hapus di daftar biasa → Urungkan. (a) dan (b) juga lewat klik mouse pada Urungkan, karena fokus lalu berada di tombol toast yang ikut hilang.
+  3. Urungkan lain dicek dengan cara yang sama: hapus budget, hapus tagihan, bayar dari kartu dashboard, hapus transaksi pembayaran tagihan (`useRestoreBillPayment`).
+  4. Hasil: kapan fokus pindah, ke mana, dan kapan jatuh ke `body`, per alur. Penyebab yang terbukti dicatat di tabel C3 di atas.
+  5. Rancangan perbaikan: pemilik state + tabel transisi. Tiga jebakan wajib ada di tabel:
+     - id baris yang dipulihkan berganti dua kali (`optimistic-N` → id server setelah refetch, `use-create-transaction.ts:37-38`), jadi target fokus adalah id akhir dari server;
+     - fokus tidak direbut bila pengguna sudah pindah selama menunggu server (hanya dipindah bila masih di `body` atau di elemen tempat `restoreFocus` menaruhnya);
+     - barang yang dipulihkan bisa tidak tampil (halaman lain, sort/filter), jadi perlu fallback.
+     Pemilik state ada di level fitur (pola `useFocusAfterPayment` / `useFocusAfterDelete`), bukan di `toast.tsx`, karena toast tidak tahu target fokusnya.
+  6. User memilih bila rancangan berbeda dari keputusan di atas. Commit `docs: record the focus-after-undo cause`.
+- [ ] **U2. Fokus setelah Urungkan: perbaiki.** Selesai bila: setiap transisi di tabel U1 punya test yang terlihat merah lalu hijau (cek mutasi), full jest hijau, dan di browser kedua alur + pembanding tidak pernah meninggalkan fokus di `body`. Detail: setelah U1.
+- [ ] **U3. Keluar = muat ulang penuh.** Selesai bila: test (berhasil → navigasi penuh ke `/`; gagal → tetap di halaman + toast) merah lalu hijau, dan setelah Keluar DOM tidak memuat nama atau email akun. Detail: setelah U2. Bahan rincian: preseden `redirectToLogin` di `lib/query-client.ts` (navigasi penuh, bisa diganti di test lewat `onUnauthorized`); alasan memakai `replace`, bukan `assign`; kemungkinan balapan 401 dari refetch yang sedang berjalan dengan `replace("/")` (diamati, bukan langsung diperbaiki); nasib `useResetOnHide` di `SignOutButton` (dibuktikan sebelum dihapus). Saran review: U3 bisa dikerjakan sebelum U1/U2 karena kecil dan berdiri sendiri (user memutuskan).
+- [ ] **U4. Daftar celah.** Selesai bila: setiap cabang yang belum tercakup di file berputusan "test" atau "U4" pada tabel di atas punya satu putusan (**test**, **bukan perilaku**, atau **e2e**), dan jenis setiap file "Server Component pembungkus" sudah dicek dari isinya. Detail: setelah U3.
+- [ ] **U5. Test celah**, satu commit per area. Selesai bila: setiap cabang berputusan "test" punya test dengan cek mutasi. Detail: setelah U4.
+- [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
+  - hasil U0: timeout bukan karena coverage, tapi run pertama mencapai 19–21 s dengan batas 20 s. Yang perlu diputuskan bersama user: apakah dugaan "cache dingin" dibuktikan dulu (mis. dua run berturut-turut setelah cache Jest dibersihkan), dan bagaimana CI, yang selalu dingin, diperlakukan;
+  - pilihan provider (`v8` vs babel diukur, dan angka batas diukur dengan provider yang dipilih);
+  - cek mutasi batas dengan menghapus test salah satu file inti, dengan penurunan yang diharapkan dicatat sebelumnya;
+  - `db/index.ts` tetap dihitung (kode app), atau dikecualikan dengan alasan tertulis, diputuskan bersama user.
+- [ ] **U7. Dokumen, cek akhir, push.** Selesai bila: AGENTS.md (perintah coverage, batas, kapan menaikkannya), README (jumlah test, coverage) diperbarui; typegen, tsc, eslint, prettier, full jest 2×, `test:coverage` 1×, build env dummy CI, dan `npm run lighthouse` semuanya exit 0; self-review `git diff develop...HEAD`; push setelah konfirmasi. Detail: setelah U6.
+
+## Verifikasi
+- Setiap test baru: merah di bawah mutasinya, lalu hijau; full jest 2× hijau, 0 `console.error`.
+- typegen, tsc, eslint, prettier exit 0; build env dummy CI sukses; `npm run lighthouse` exit 0.
+- Browser: kedua alur Urungkan dan pembandingnya tidak pernah meninggalkan fokus di `body`, di 390/1024/1440 × terang/gelap; setelah Keluar, DOM tanpa nama atau email akun; axe 0 di halaman yang disentuh.
+- CI: job `ci` di PR menjalankan test dengan coverage dan lolos; log menunjukkan angka coverage.
+
+## Catatan perbaikan
+- **21 Des, review plan (sebelum U0):** versi pertama plan ini (cadangan: scratchpad sesi 21 Des, `2026-11-23-unit-tests.orig.md`) punya kesalahan berikut. Penyebab bersamanya: plan ditulis dari ringkasan (laporan coverage, nama file, jawaban keputusan) tanpa membuka file yang diklaim, dan rancangan ditulis sebelum buktinya ada.
+  - **Salah fakta:** `user-card.tsx` dan `redirect-if-signed-in.tsx` disebut "komponen auth sisi klien" dan dijadwalkan untuk test RTL di U5a, padahal keduanya Server Component (`user-card.tsx:15-16`, `redirect-if-signed-in.tsx:5`). Penyebab: file dikelompokkan dari folder dan pola nama di laporan coverage. Diperbaiki: tabel per file dengan kolom bukti; keduanya → Cypress.
+  - **Salah fakta:** `db/index.ts` disebut "bukan kode app", padahal itu koneksi database yang diimpor route handler (`app/api/bills/route.ts:1`). Diperbaiki: dicatat sebagai kode app; keputusannya di U6.
+  - **Pembuktian lemah:** U0 akan mencatat "timeout karena instrumentasi" sebagai terbukti dari satu run hijau tanpa coverage, padahal memori 6 Des mencatat timeout yang sama tanpa coverage. Diperbaiki: aturan keputusan dengan run bergantian, durasi per test, dan beban CPU.
+  - **Rancangan sebelum bukti:** U2 menetapkan target fokus ("baris transaksi yang dipulihkan, `data-focus-id`") sebelum U1. Rancangan itu melewatkan pergantian id `optimistic-N` → id server, perebutan fokus, dan barang yang tidak tampil. Diperbaiki: U2 dirinci setelah U1, dan ketiga jebakan wajib ada di tabel transisi U1.
+  - **Penjaga terlalu lemah:** U6 hanya memakai batas global, yang tetap lolos walau logika kritis turun. Selain itu, cek mutasi "hapus satu test file" bisa tidak menembus batas global yang punya slack pembulatan. Diperbaiki: batas per file untuk logika inti, dan cek mutasi pada file inti.
+  - **Preseden terlewat:** U3 merancang helper navigasi baru tanpa mencari `window.location` di repo; `redirectToLogin` (`lib/query-client.ts`) sudah memakai pola yang sama. Diperbaiki: dicatat sebagai bahan rincian U3.
+  - **Proses:** aturan inti dan format plan baru dipindah ke `CLAUDE.local.md` (dimuat setiap sesi, tidak di-commit) atas keputusan user.
+- **21 Des, U0:** percobaan pertama C1 berhenti setelah 1 s. Penyebabnya helper-ku sendiri, bukan Jest: config pembungkus mengimpor `jest.config.mjs` dengan path Windows absolut, sedangkan loader ESM Node hanya menerima URL `file:///` (`ERR_UNSUPPORTED_ESM_URL_SCHEME`, "Received protocol 'c:'"). Importnya diganti ke `file:///…`, lalu C1 dijalankan ulang dengan label yang sama. Akibatnya log percobaan yang gagal **tertimpa**, melanggar aturan 14 (satu log per run). Isi errornya hanya tersimpan di catatan ini; ke depan, run ulang memakai label baru. Urutan N/C tetap berselang-seling, karena run yang gagal itu tidak menjalankan test apa pun.
+- **21 Des, U0:** skrip run versi pertama memakai `*>` dengan `ErrorActionPreference = Stop`. Di PowerShell 5.1, baris stderr pertama dari Jest akan menghentikan skrip. Ini diganti ke `Start-Process` dengan redirect sebelum run pertama, jadi tidak ada run yang terpengaruh.
