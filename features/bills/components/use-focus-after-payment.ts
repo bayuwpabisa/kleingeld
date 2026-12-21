@@ -16,12 +16,19 @@ import { useBillEditor } from "./bill-editor";
  * leaves the bill unpaid, with its Bayar). The same render closes the dialog,
  * but the page behind a modal dialog is inert until the dialog's own effect
  * closes it, so the focus moves in the next frame.
+ *
+ * After the toast's Urungkan, the focus went back to where it was, often the
+ * paid name, which leaves when the bill is unpaid again: the focus falls to
+ * the page. Only then does it move, to `target` (its Bayar), else the main
+ * content; if it is anywhere else (moved on meanwhile, or a place that stays,
+ * like the dashboard card's heading), it stays. usePayBill names the bill
+ * once the bills have loaded again, so this render shows them unpaid.
  */
 export function useFocusAfterPayment(
   bills: readonly BillStatus[] | undefined,
   target: (billId: string, bills: readonly BillStatus[]) => string | null,
 ) {
-  const { paid, paying, clearPaid } = useBillEditor();
+  const { paid, paying, clearPaid, unpaid, clearUnpaid } = useBillEditor();
 
   const moveFocus = useEffectEvent((billId: string) => {
     const id = bills ? target(billId, bills) : null;
@@ -34,4 +41,18 @@ export function useFocusAfterPayment(
     const frame = requestAnimationFrame(() => moveFocus(paid));
     return () => cancelAnimationFrame(frame);
   }, [paid, paying]);
+
+  const findFocusAgain = useEffectEvent((billId: string) => {
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      const id = bills ? target(billId, bills) : null;
+      const element = id ? document.getElementById(id) : null;
+      (element ?? document.getElementById("konten"))?.focus();
+    }
+    clearUnpaid();
+  });
+
+  useEffect(() => {
+    if (unpaid) findFocusAgain(unpaid);
+  }, [unpaid]);
 }

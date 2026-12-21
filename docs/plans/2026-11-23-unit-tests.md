@@ -142,7 +142,75 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - **Tagihan, (a).** Pemilik state: `BillEditorProvider` (`bill-editor.tsx`), field baru `unpaid` (id tagihan). Pengisinya `onSuccess` undo di `usePayBill`. Hook baru dengan pola `useFocusAfterPayment`: tagihan tampil belum dibayar dan fokus di `body` → fokus ke `bayar-{id}`; fokus tidak di `body` → tidak pindah; undo gagal → `dibayar-{id}` masih ada dan fokus tetap; lalu `unpaid` dikosongkan. Di dashboard, fokus ada di judul kartu yang tidak hilang, jadi aturan "hanya bila di `body`" otomatis tidak berbuat apa-apa.
   - Tidak ada perubahan di `toast.tsx`: toast tidak tahu barang mana yang kembali.
   - Celah yang disengaja: di (b), antara baris optimistik muncul dan id server tiba (sekitar 0,2–2 s), fokus berada di `body`. Memfokuskan baris optimistik lalu memindahkannya lagi setelah id berganti menambah satu transisi dan satu remount; tidak kupilih kecuali user memintanya.
-- [ ] **U2. Fokus setelah Urungkan: perbaiki.** Selesai bila: setiap transisi di tabel U1 punya test yang terlihat merah lalu hijau (cek mutasi), full jest hijau, dan di browser kedua alur + pembanding tidak pernah meninggalkan fokus di `body`. Detail: setelah U1.
+- [ ] **U2. Fokus setelah Urungkan: perbaiki (detail, menunggu review).** Selesai bila: setiap transisi punya test yang terlihat merah lalu hijau (cek mutasi), full jest hijau, dan di browser alur (a), (b), (c) beserta pembandingnya tidak pernah meninggalkan fokus di `body`.
+
+  **Perubahan dari rancangan U1** (setelah membaca kodenya): penanda (`restored` / `unpaid`) baru diisi **setelah refetch selesai**, yaitu sesudah `await refetchAfterChange` di `onSettled`, bukan di `onSuccess`. Pada saat itu daftar sudah memuat id server, sehingga:
+  - T7 (menunggu `optimistic-N` berganti) tidak perlu jadi transisi tersendiri;
+  - T4 (barang tidak tampil) bisa diputuskan dengan satu kali melihat daftar, tanpa sinyal "fetch selesai" dari daftar.
+
+  **U2-0. Cek alat (sebelum test).** Apakah jsdom memindahkan `document.activeElement` ke `body` ketika elemen yang fokus dihapus? Test regresi bergantung pada perilaku ini. **BELUM TERBUKTI**; dicek dengan satu test kecil yang dibuang setelahnya. Kalau jsdom tidak melakukannya, test akan memeriksa "fokus ada di barang yang kembali", bukan "fokus pernah di `body`", dan hal ini dilaporkan.
+
+  **U2a. Tagihan, alur (a).** Commit `fix(bills): keep the focus when a payment is undone`.
+
+  | Bagian | File | Perubahan |
+  |---|---|---|
+  | State | `features/bills/components/bill-editor.tsx` | `unpaid: string \| null`, `markUnpaid`, `clearUnpaid`; ikut di-reset `useResetOnHide` seperti `paid` |
+  | Pemicu | `features/bills/api/use-pay-bill.ts` | `usePayBill({ onUndone })`. Variabel undo = `{ transactionId, billId }`. Di `onSettled` undo: `await refetchAfterChange`, lalu bila tidak ada error panggil `onUndone(billId)` |
+  | Penerus | `pay-bill-dialog.tsx` + pemanggilnya (`bills.tsx`, `dashboard/components/bill-overview.tsx`) | prop `onUndone` dari `markUnpaid` milik provider halaman itu |
+  | Fokus | `features/bills/components/use-focus-after-payment.ts` | efek kedua untuk `unpaid`. Hanya bila `document.activeElement` adalah `body` atau null: fokus ke `target(billId, bills)` (fungsi target yang sudah ada: `bayar-{id}` di /bills; Bayar atau judul kartu di dashboard), kalau tidak ada maka `#konten`. Lalu `clearUnpaid()` |
+
+  | # | Keadaan → kejadian | Hasil | Test (file) |
+  |---|---|---|---|
+  | B1 | undo berhasil, refetch selesai, fokus di `body` | fokus ke `bayar-{id}` | regresi (a), **cek mutasi**: di `pay-bill-dialog.test.tsx`, yang merender `<Bills>` (`:148`) dan sudah menguji Urungkan bayar (`:370`); hide/show ada di `:547-551` |
+  | B2 | sama, tapi fokus sudah di elemen lain | fokus tidak pindah; `unpaid` dikosongkan | sama |
+  | B3 | undo gagal | `onUndone` tidak dipanggil; `dibayar-{id}` tetap dan fokus tetap; toast gagal seperti sekarang | sama |
+  | B4 | dashboard: undo berhasil, fokus di judul kartu | tetap di judul (perilaku sekarang dijaga) | `bill-overview.test.tsx` |
+  | B5 | halaman disembunyikan (`<Activity>`) lalu tampil | `unpaid` di-reset, fokus tidak dipindah saat tampil | test baru, dengan pola test hide/show di `pay-bill-dialog.test.tsx:543-553` (yang ada hanya menguji dialog tertutup) |
+
+  **Hasil U2-0 (21 Des):** terbukti. Test sementara `lib/u2-0-jsdom-focus.test.tsx` (dihapus setelahnya): tombol memegang fokus, React menghapusnya, lalu `document.activeElement` menjadi `body`, sama seperti di browser. Test regresi bisa memeriksa perilaku ini apa adanya.
+
+  **Hasil U2a (21 Des).**
+  - Kode sesuai tabel di atas. Satu perbedaan dari rancangan: efek `unpaid` tidak memakai `requestAnimationFrame`. Tidak ada dialog modal yang membuat halaman `inert`. `onUndone` dipanggil setelah refetch, dan render yang dipicunya (lewat context ke `Bills`) sudah membaca data baru, karena `QueryObserver` memperbarui hasilnya secara sinkron dan hanya pemberitahuan ke listener yang ditunda. Bayar ter-commit di render yang sama.
+  - Test baru (7):
+    - `bill-queries.test.tsx`: `onUndone` dipanggil setelah daftar ditandai stale; tidak dipanggil saat undo gagal, lalu dipanggil setelah retry berhasil.
+    - `pay-bill-dialog.test.tsx` › "focus after Urungkan": B1 ke Bayar; B2 fokus yang sudah pindah tetap; B3 undo gagal → fokus tetap di nama; B5 halaman disembunyikan lalu tampil → fokus tetap di nav.
+    - `bill-overview.test.tsx`: B4, dashboard tetap di judul. API palsunya ditambah DELETE.
+  - Sebelum perbaikan, merah: kedua test hook dan B1, ketiganya habis waktu menunggu `onUndone` atau fokus di Bayar. B2–B5 sudah hijau, karena menjaga perilaku sekarang.
+  - Cek mutasi (cadangan `m-*.ts` di root scratchpad, setiap `cp` dicek dengan `cmp`, lalu dipulihkan dan dicek ulang dengan `cmp`):
+    - penjaga `body` dimatikan → B2, B4, B5 merah;
+    - `onUndone` tidak dipanggil → B1 + kedua test hook merah;
+    - `onUndone` dipanggil **sebelum** refetch → hanya test hook "once the bills have been refetched" yang merah. B1 tetap hijau karena di jsdom API palsu langsung menjawab, jadi urutan ini hanya dijaga test hook.
+  - typecheck exit 0; eslint `--max-warnings=0` exit 0; prettier merapikan dua file test, lalu `--check` lulus; full jest exit 0: 127 suite, 1.357 test, 62 s, tanpa `console.error` (`u2a-jest-1.log`).
+  - Browser (`u2a-browser.sh` + `u2a-verdict.js`, probe U1; `next dev`, akun demo): bayar Paket data → F8 → Enter.
+    - /bills di 390/1024/1440 × terang/gelap (6/6): fokus akhir di `bayar-…` "Bayar Paket data", `:focus-visible`, outline solid 2px, 0 baris `body` setelah data dimuat ulang. Log 1440 terang menunjukkan fokus pindah langsung dari `dibayar-…` ke `bayar-…` di frame yang sama (f116).
+    - Dashboard (6/6): fokus tetap di judul `bill-dashboard` "Tagihan terdekat".
+    - Screenshot yang dilihat: /bills 1440 terang, 1024 gelap, 390 gelap; dashboard 390 terang. Ring terlihat. Di dashboard 390, toast menutup isi kartu di bawah judul, tapi judulnya terlihat; ini perilaku sejak F4a, bukan dari perubahan ini.
+  - axe (`agent-browser a11y`, axe-core 4.12.1): /bills dan /dashboard di 390/1440 × terang/gelap, **0 pelanggaran** di 8/8. Dashboard: 1 "incomplete" color-contrast (teks `aria-hidden` dan `tspan` grafik, butuh tinjauan manual), sudah ada sebelumnya.
+
+  **U2b. Transaksi, alur (b) dan (c).** Commit `fix(transactions): keep the focus when a delete is undone`.
+
+  | Bagian | File | Perubahan |
+  |---|---|---|
+  | State | `lib/store/transaction-editor-slice.ts` | `restored: { id: string \| null } \| null` (id null = restore gagal); aksi `restoreSettled(id \| null)` dan `restoredHandled()` |
+  | Pemicu | `use-create-transaction.ts`, `use-pay-bill.ts` (`useRestoreBillPayment`) | opsi `onRefetched(saved: TransactionDto \| undefined)`, dipanggil di `onSettled` setelah `await refetchAfterChange` |
+  | Penerus | `features/transactions/api/use-delete-transaction.ts` | kedua restore memberi `onRefetched: (saved) => dispatch(restoreSettled(saved?.id ?? null))` |
+  | Fokus | baru: `features/transactions/components/use-focus-after-transaction-restore.ts`, dipanggil di tempat yang sama dengan `useFocusAfterTransactionDelete` (`transaction-list.tsx` 2×, `recent-transactions.tsx`) | aturan di tabel T. Pembantu `rowControl` dan fallback kontrol pertama atau `#konten` diekspor dari `lib/use-focus-after-delete.ts`, tanpa perubahan perilaku (test-nya menjaga) |
+
+  | # | Keadaan → kejadian | Hasil | Test |
+  |---|---|---|---|
+  | T1 | restore berhasil → refetch selesai | `restored = { id: X }` | slice + `mutations.test.tsx` |
+  | T2 | daftar menampilkan X, fokus di `body` | fokus ke baris X | hook test + regresi (b) di `transaction-dialogs.test.tsx` (sudah menguji Urungkan bersama daftar), **cek mutasi** |
+  | T3 | fokus tidak di `body` (pembanding: baris berikutnya) | tidak pindah; dikosongkan | hook test + pembanding di `transaction-dialogs.test.tsx` (perilaku sekarang dijaga) |
+  | T4 | X tidak tampil, fokus di `body` | kontrol pertama daftar, lalu `#konten` | hook test |
+  | T5 | restore gagal (`id: null`), fokus di `body` | kontrol pertama daftar (mis. "Hapus filter" kembali) | hook test + `mutations.test.tsx` |
+  | T6 | daftar tersembunyi lalu tampil dengan `restored` masih terisi | hanya pindah bila fokus di `body` saat itu; selalu dikosongkan | hook test dengan `<Activity>` |
+  | T8 | (c) restore pembayaran tagihan berhasil → refetch selesai | `restored = { id: X }`, lalu T2 | regresi (c), **cek mutasi** |
+
+  **Cek mutasi:** test regresi B1, T2, dan T8 masing-masing dijalankan dengan penjaga atau dispatch-nya dimatikan sementara (backup ke root scratchpad, `cp` dicek), harus merah, lalu dipulihkan dan `git diff` diperiksa.
+
+  **Cek browser** (setelah full jest hijau, agent-browser tertutup saat jest): alur (a), (b), (c) dan pembandingnya, dengan probe U1, di 390/1024/1440 × terang/gelap. Di 390 alurnya lewat daftar HP (hapus di halaman ubah). Syarat lulus: tidak ada baris probe dengan `active=body` setelah data dimuat ulang, dan ring fokus terlihat di screenshot. axe 0 di /bills dan /transactions.
+
+  **Tidak berubah:** `toast.tsx`, rancangan F8, `useFocusAfterDelete` (selain ekspor pembantu).
 - [ ] **U3. Keluar = muat ulang penuh.** Selesai bila: test (berhasil → navigasi penuh ke `/`; gagal → tetap di halaman + toast) merah lalu hijau, dan setelah Keluar DOM tidak memuat nama atau email akun. Detail: setelah U2. Bahan rincian: preseden `redirectToLogin` di `lib/query-client.ts` (navigasi penuh, bisa diganti di test lewat `onUnauthorized`); alasan memakai `replace`, bukan `assign`; kemungkinan balapan 401 dari refetch yang sedang berjalan dengan `replace("/")` (diamati, bukan langsung diperbaiki); nasib `useResetOnHide` di `SignOutButton` (dibuktikan sebelum dihapus). Saran review: U3 bisa dikerjakan sebelum U1/U2 karena kecil dan berdiri sendiri (user memutuskan).
 - [ ] **U4. Daftar celah.** Selesai bila: setiap cabang yang belum tercakup di file berputusan "test" atau "U4" pada tabel di atas punya satu putusan (**test**, **bukan perilaku**, atau **e2e**), dan jenis setiap file "Server Component pembungkus" sudah dicek dari isinya. Detail: setelah U3.
 - [ ] **U5. Test celah**, satu commit per area. Selesai bila: setiap cabang berputusan "test" punya test dengan cek mutasi. Detail: setelah U4.
@@ -170,3 +238,5 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - **Proses:** aturan inti dan format plan baru dipindah ke `CLAUDE.local.md` (dimuat setiap sesi, tidak di-commit) atas keputusan user.
 - **21 Des, U0:** percobaan pertama C1 berhenti setelah 1 s. Penyebabnya helper-ku sendiri, bukan Jest: config pembungkus mengimpor `jest.config.mjs` dengan path Windows absolut, sedangkan loader ESM Node hanya menerima URL `file:///` (`ERR_UNSUPPORTED_ESM_URL_SCHEME`, "Received protocol 'c:'"). Importnya diganti ke `file:///…`, lalu C1 dijalankan ulang dengan label yang sama. Akibatnya log percobaan yang gagal **tertimpa**, melanggar aturan 14 (satu log per run). Isi errornya hanya tersimpan di catatan ini; ke depan, run ulang memakai label baru. Urutan N/C tetap berselang-seling, karena run yang gagal itu tidak menjalankan test apa pun.
 - **21 Des, U0:** skrip run versi pertama memakai `*>` dengan `ErrorActionPreference = Stop`. Di PowerShell 5.1, baris stderr pertama dari Jest akan menghentikan skrip. Ini diganti ke `Start-Process` dengan redirect sebelum run pertama, jadi tidak ada run yang terpengaruh.
+- **21 Des, U2a:** cek axe pertama mencetak "violations PARSE" di 8 kombinasi. Helper-ku membaca output `--json` lewat pipe dan mendapat string kosong; itu kegagalan helper, bukan hasil axe. Output mentah dibaca dulu, lalu loop diulang dengan membaca baris ringkasan `violations: N`. Hasil yang tercatat hanya dari run kedua.
+- **21 Des, U2a:** rancangan U2 menyebut efek `unpaid` "dengan pola `useFocusAfterPayment`" (`requestAnimationFrame`). Setelah kodenya dibaca, rAF tidak dipakai; alasannya ada di Hasil U2a. Mutasi urutan menunjukkan B1 tidak menjaga urutan refetch → `onUndone`; urutan itu hanya dijaga test hook.

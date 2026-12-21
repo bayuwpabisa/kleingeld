@@ -19,6 +19,7 @@ import {
   monthlyBill,
   paidThisMonth,
 } from "@/test/bill-fixtures";
+import { nextFrame } from "@/test/next-frame";
 import { renderWithProviders } from "@/test/render-with-providers";
 
 import { BillOverview, BillOverviewSkeleton } from "./bill-overview";
@@ -74,20 +75,34 @@ let bills: BillStatus[];
 /** What a bill turns into once paid; this month paid when not given. */
 let afterPay: Map<string, BillStatus>;
 
-/** A tiny API: the list, paying a bill's month, and creating transactions. */
+const PAYMENT_ID = "0b6e5f00-0000-4000-8000-00000000abcd";
+
+/**
+ * A tiny API: the list, paying a bill's month (one payment's transaction),
+ * and deleting that transaction, which puts the bill back as it was.
+ */
 function serveApi() {
+  let beforePayment: BillStatus | undefined;
   fetchApi.mockImplementation(async (path, init) => {
     const method = init?.method ?? "GET";
     if (path === LIST_PATH) return bills;
     const [, , resource, id, sub] = path.split("/");
+    if (method === "DELETE" && resource === "transactions" && id) {
+      const before = beforePayment;
+      if (id !== PAYMENT_ID || !before) throw new Error(`No transaction ${id}`);
+      bills = bills.map((b) => (b.id === before.id ? before : b));
+      beforePayment = undefined;
+      return undefined;
+    }
     if (method === "POST" && resource === "bills" && sub === "payments") {
       const payment = billPaymentSchema.parse(JSON.parse(String(init?.body)));
       const bill = bills.find((b) => b.id === id);
       if (!bill) throw new Error(`No bill ${id}`);
       const paid = afterPay.get(bill.id) ?? paidThisMonth(bill, payment.amount);
+      beforePayment = bill;
       bills = bills.map((b) => (b.id === id ? paid : b));
       const created: TransactionDto = {
-        id: "0b6e5f00-0000-4000-8000-00000000abcd",
+        id: PAYMENT_ID,
         type: "expense",
         amount: payment.amount,
         date: payment.date,
@@ -288,6 +303,35 @@ describe("BillOverview with the server's data", () => {
         }),
       ).toHaveFocus(),
     );
+  });
+
+  // The heading stays when Urungkan puts the bill back, so the focus that
+  // Urungkan returned to it is not lost and stays (plan 2026-11-23, U2a).
+  it("keeps focus on its heading when the payment is undone", async () => {
+    serveApi();
+    renderHydrated(BILLS);
+    await payFromCard("Listrik PLN");
+    const heading = within(section()).getByRole("heading", {
+      level: 2,
+      name: "Tagihan terdekat",
+    });
+    await waitFor(() => expect(heading).toHaveFocus());
+
+    await userEvent.keyboard("{F8}");
+    expect(screen.getByRole("button", { name: "Urungkan" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+
+    await screen.findByText("Tagihan kembali belum dibayar");
+    await waitFor(() =>
+      expect(headings()).toStrictEqual([
+        "Listrik PLN",
+        "Paket data",
+        "Cicilan laptop",
+      ]),
+    );
+    await nextFrame();
+    await nextFrame();
+    expect(heading).toHaveFocus();
   });
 
   it("keeps focus on Bayar while the bill is still among the first three", async () => {

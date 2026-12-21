@@ -349,4 +349,47 @@ describe("usePayBill", () => {
     );
     expect(fetchApi).toHaveBeenCalledTimes(3);
   });
+
+  // The page may move the focus to the bill's Bayar, which shows only once
+  // the bills have loaded again (the paid name that held it is gone then).
+  it("names the bill unpaid again once the bills have been refetched", async () => {
+    fetchApi.mockResolvedValueOnce(payment);
+    const refetchedWhenCalled: Array<boolean | undefined> = [];
+    const onUndone = jest.fn(() => {
+      refetchedWhenCalled.push(
+        queryClient.getQueryState(listKey)?.isInvalidated,
+      );
+    });
+    const { result, toast, runAction, queryClient } = setup(() =>
+      usePayBill({ onUndone }),
+    );
+    act(() => result.current.mutate({ billId: BILL_ID, payment: values }));
+    await waitFor(() => expect(toast()?.actionLabel).toBe("Urungkan"));
+    queryClient.setQueryData(listKey, [bill]);
+
+    fetchApi.mockResolvedValueOnce(undefined);
+    runAction();
+
+    await waitFor(() => expect(onUndone).toHaveBeenCalledTimes(1));
+    expect(onUndone).toHaveBeenCalledWith(BILL_ID);
+    expect(refetchedWhenCalled).toStrictEqual([true]);
+  });
+
+  it("names no bill when the undo fails, until a retry goes through", async () => {
+    fetchApi.mockResolvedValueOnce(payment);
+    const onUndone = jest.fn();
+    const { result, toast, runAction } = setup(() => usePayBill({ onUndone }));
+    act(() => result.current.mutate({ billId: BILL_ID, payment: values }));
+    await waitFor(() => expect(toast()?.actionLabel).toBe("Urungkan"));
+
+    fetchApi.mockRejectedValueOnce(serverError());
+    runAction();
+    await waitFor(() => expect(toast()?.actionLabel).toBe("Coba lagi"));
+    expect(onUndone).not.toHaveBeenCalled();
+
+    fetchApi.mockResolvedValueOnce(undefined);
+    runAction();
+    await waitFor(() => expect(onUndone).toHaveBeenCalledTimes(1));
+    expect(onUndone).toHaveBeenCalledWith(BILL_ID);
+  });
 });

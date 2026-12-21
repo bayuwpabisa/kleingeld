@@ -43,6 +43,11 @@ type PayBillDialogProps = {
    * bill's id. The bills have loaded again by then (usePayBill waits).
    */
   onPaid: (billId: string) => void;
+  /**
+   * After the toast's Urungkan took the payment back and the bills have
+   * loaded again, with the bill's id (the dialog is closed by then).
+   */
+  onUndone: (billId: string) => void;
 };
 
 /**
@@ -58,6 +63,7 @@ export function PayBillDialog({
   today,
   onClose,
   onPaid,
+  onUndone,
 }: PayBillDialogProps) {
   return (
     <Dialog
@@ -76,6 +82,7 @@ export function PayBillDialog({
           today={today}
           onClose={onClose}
           onPaid={onPaid}
+          onUndone={onUndone}
         />
       )}
     </Dialog>
@@ -88,14 +95,17 @@ function PayBillForm({
   today,
   onClose,
   onPaid,
+  onUndone,
 }: {
   bill: BillStatus;
   next: BillNext;
   today: string;
   onClose: () => void;
   onPaid: (billId: string) => void;
+  onUndone: (billId: string) => void;
 }) {
-  const pay = usePayBill();
+  // On the hook, not the call: Urungkan comes after this form has gone.
+  const pay = usePayBill({ onUndone });
   const previewId = useId();
   const [failure, setFailure] = useState<string | null>(null);
   const {

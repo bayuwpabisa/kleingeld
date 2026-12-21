@@ -386,6 +386,106 @@ describe("Bayar", () => {
     ).toBeInTheDocument();
   });
 
+  describe("focus after Urungkan", () => {
+    const paidName = () =>
+      screen.getByRole("button", { name: "Ubah tagihan Paket data" });
+
+    /** Pays Paket data; the focus is on its name under Sudah dibayar. */
+    async function payPaket() {
+      const { dialog } = await openPay("Paket data");
+      await confirm(dialog);
+      await waitFor(() => expect(paidName()).toHaveFocus());
+    }
+
+    async function undoWithKeyboard() {
+      await userEvent.keyboard("{F8}");
+      expect(screen.getByRole("button", { name: "Urungkan" })).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
+    }
+
+    // Urungkan gives the focus back to the paid name, which goes once the
+    // month is unpaid again: the focus fell to the page (plan 2026-11-23,
+    // U1). The bill's Bayar takes it instead.
+    it("gives the focus to Bayar once the month is unpaid again", async () => {
+      setup();
+      await payPaket();
+
+      await undoWithKeyboard();
+
+      const bayar = await within(unpaidList()).findByRole("button", {
+        name: "Bayar Paket data",
+      });
+      await waitFor(() => expect(bayar).toHaveFocus());
+    });
+
+    it("leaves the focus where it went while Urungkan was on its way", async () => {
+      setup();
+      await payPaket();
+      const request = holdNext("DELETE");
+      await undoWithKeyboard();
+      const laptop = screen.getByRole("button", {
+        name: "Bayar Cicilan laptop",
+      });
+      act(() => laptop.focus());
+
+      request.release();
+
+      await within(unpaidList()).findByRole("button", {
+        name: "Bayar Paket data",
+      });
+      await screen.findByText("Tagihan kembali belum dibayar");
+      await nextFrames();
+      expect(laptop).toHaveFocus();
+    });
+
+    it("keeps the focus on the paid bill when Urungkan fails", async () => {
+      setup();
+      await payPaket();
+      const request = holdNext("DELETE");
+      await undoWithKeyboard();
+
+      request.fail(
+        new ApiError({ status: 500, code: "unknown", message: "x" }),
+      );
+
+      expect(
+        await screen.findByText(
+          "Transaksi gagal dihapus. Periksa koneksi lalu coba lagi.",
+        ),
+      ).toBeInTheDocument();
+      await nextFrames();
+      expect(paidName()).toHaveFocus();
+    });
+
+    // Left through the nav (its link keeps the focus) before the undo was
+    // done: coming back does not pull the focus into the page.
+    it("does not take the focus when the page shows again", async () => {
+      const hiddenPage = (mode: "visible" | "hidden") => (
+        <>
+          <button type="button">Dashboard</button>
+          <Activity mode={mode}>{page()}</Activity>
+        </>
+      );
+      const { rerender } = renderWithProviders(hiddenPage("visible"));
+      await payPaket();
+      const request = holdNext("DELETE");
+      await undoWithKeyboard();
+      const nav = screen.getByRole("button", { name: "Dashboard" });
+      act(() => nav.focus());
+      rerender(hiddenPage("hidden"));
+
+      request.release();
+      await screen.findByText("Tagihan kembali belum dibayar");
+      rerender(hiddenPage("visible"));
+
+      await within(unpaidList()).findByRole("button", {
+        name: "Bayar Paket data",
+      });
+      await nextFrames();
+      expect(nav).toHaveFocus();
+    });
+  });
+
   it("checks the amount and the date before sending anything", async () => {
     setup();
     const { dialog } = await openPay("Paket data");
