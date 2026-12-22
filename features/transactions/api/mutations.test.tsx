@@ -236,7 +236,77 @@ describe("useDeleteTransaction", () => {
     );
     expect(list()).toEqual(firstPage);
   });
+
+  // The list shown gives the focus to the row that came back, but only once
+  // the lists have loaded again: until then the row has a temporary id
+  // (use-focus-after-transaction-restore.ts).
+  it("names the row that came back once the lists have been refetched", async () => {
+    const utils = await deleted();
+    const seen = watchRestored(utils);
+
+    fetchApi.mockResolvedValueOnce({ ...existing, id: "again" });
+    utils.undo();
+
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen).toStrictEqual([
+      { restored: { id: "again" }, refetched: true },
+    ]);
+  });
+
+  it("names no row when the undo fails", async () => {
+    const utils = await deleted();
+    const seen = watchRestored(utils);
+
+    fetchApi.mockRejectedValueOnce(serverError());
+    utils.undo();
+
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen).toStrictEqual([{ restored: { id: null }, refetched: true }]);
+  });
 });
+
+/**
+ * Deletes `transaction` and waits until the delete has settled (its own
+ * refetch included); `undo` presses the toast's Urungkan.
+ */
+async function deleted(transaction: TransactionDto = existing) {
+  fetchApi.mockResolvedValueOnce(undefined);
+  const utils = setup(() => useDeleteTransaction());
+  utils.queryClient.setQueryData(listKey, {
+    ...firstPage,
+    data: [transaction],
+  });
+  act(() => utils.result.current.mutate(transaction.id));
+  await waitFor(() => expect(utils.result.current.isSuccess).toBe(true));
+  expect(utils.toast()?.message).toBe("Transaksi dihapus");
+  // Fresh again, so `watchRestored` sees whether the undo refetched it.
+  utils.queryClient.setQueryData(listKey, { ...firstPage, data: [], total: 0 });
+  const undo = () =>
+    act(() => {
+      utils.store.dispatch(runToastAction(utils.toast()?.id ?? ""));
+    });
+  return { ...utils, undo };
+}
+
+/**
+ * Every value `transactionEditor.restored` is set to, with whether the list
+ * had been marked for a refetch by then.
+ */
+function watchRestored({
+  store,
+  queryClient,
+}: Pick<ReturnType<typeof setup>, "store" | "queryClient">) {
+  const seen: Array<{ restored: unknown; refetched: boolean | undefined }> = [];
+  store.subscribe(() => {
+    const { restored } = store.getState().transactionEditor;
+    if (restored === null || restored === seen.at(-1)?.restored) return;
+    seen.push({
+      restored,
+      refetched: queryClient.getQueryState(listKey)?.isInvalidated,
+    });
+  });
+  return seen;
+}
 
 describe("linked to a bill", () => {
   // Deleting a bill's payment leaves that month unpaid. Urungkan pays the
@@ -350,6 +420,31 @@ describe("linked to a bill", () => {
       expect(toast()?.message).toBe("Transaksi dikembalikan"),
     );
     expect(fetchApi).toHaveBeenLastCalledWith(paymentsPath, samePayment);
+  });
+
+  it("names the payment that came back once the lists have been refetched", async () => {
+    const utils = await deleted(linked);
+    const seen = watchRestored(utils);
+
+    fetchApi.mockResolvedValueOnce({ ...linked, id: "again" });
+    utils.undo();
+
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen).toStrictEqual([
+      { restored: { id: "again" }, refetched: true },
+    ]);
+    expect(fetchApi).toHaveBeenLastCalledWith(paymentsPath, samePayment);
+  });
+
+  it("names no row when paying the month again fails", async () => {
+    const utils = await deleted(linked);
+    const seen = watchRestored(utils);
+
+    fetchApi.mockRejectedValueOnce(serverError());
+    utils.undo();
+
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen).toStrictEqual([{ restored: { id: null }, refetched: true }]);
   });
 });
 

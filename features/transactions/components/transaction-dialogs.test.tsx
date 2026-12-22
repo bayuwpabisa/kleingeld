@@ -95,6 +95,18 @@ beforeEach(() => {
     if (method === "GET" && /^\/api\/transactions(\?|$)/.test(path)) {
       return { data: server, page: 1, pageSize: 20, total: server.length };
     }
+    // Paying a month of the bill again (Urungkan after deleting a payment).
+    if (method === "POST" && path === `/api/bills/${INTERNET_BILL}/payments`) {
+      nextId += 1;
+      const created: TransactionDto = {
+        ...billPayment(),
+        id: `00000000-0000-4000-8000-00000000000${nextId}`,
+        date: body.date,
+        amount: body.amount,
+      };
+      server = [created, ...server];
+      return created;
+    }
     if (method === "POST") {
       nextId += 1;
       const created = toDto(
@@ -142,6 +154,22 @@ function threeRows() {
       note,
     }),
   );
+}
+
+const INTERNET_BILL = "0b6e5f00-0000-4000-8000-0000000000b1";
+
+/** The transaction that paid November of the bill "Internet rumah". */
+function billPayment(): TransactionDto {
+  return {
+    ...toDto("00000000-0000-4000-8000-000000000201", {
+      type: "expense",
+      categoryId: MAKAN,
+      amount: 330_000,
+      date: "2026-11-05",
+      note: "Internet rumah",
+    }),
+    bill: { id: INTERNET_BILL, period: "2026-11", name: "Internet rumah" },
+  };
 }
 
 /**
@@ -348,10 +376,64 @@ describe("transaction dialogs (desktop)", () => {
       expect(
         await screen.findByText("Transaksi dikembalikan"),
       ).toBeInTheDocument();
-      expect(
-        await within(table()).findByRole("button", { name: "Ubah Kedua" }),
-      ).toBeInTheDocument();
+      // The row is back for good (the server's id, not the temporary one)
+      // and the list has dealt with the undo: the focus, on the row next to
+      // it, was never lost, so it stays.
+      await waitFor(() =>
+        expect(
+          within(table()).getByRole("button", { name: "Ubah Kedua" }),
+        ).not.toHaveAttribute(
+          "data-focus-id",
+          expect.stringMatching(/^optimistic-/),
+        ),
+      );
+      await nextFrame();
       expect(screen.getByRole("button", { name: "Ubah Ketiga" })).toHaveFocus();
+    });
+
+    // The empty list's Tambah transaksi held the focus, and goes when the row
+    // comes back; without a new place the focus fell to the page (U1, flow b).
+    it("goes to the row that came back when the list had become empty", async () => {
+      setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Makan siang" }),
+      );
+      await confirmDelete();
+      await expectFocusOn(() =>
+        screen.getByRole("link", { name: "Tambah transaksi" }),
+      );
+
+      await userEvent.keyboard("{F8}");
+      await userEvent.keyboard("{Enter}");
+
+      await expectFocusOn(() =>
+        within(table()).getByRole("button", { name: "Ubah Makan siang" }),
+      );
+    });
+
+    // A bill's payment comes back by paying the month again, not at once
+    // like other rows; the empty list's action goes all the same (flow c).
+    it("goes to a bill's payment that came back the same way", async () => {
+      server = [billPayment()];
+      setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Internet rumah" }),
+      );
+      await confirmDelete();
+      await expectFocusOn(() =>
+        screen.getByRole("link", { name: "Tambah transaksi" }),
+      );
+
+      await userEvent.keyboard("{F8}");
+      await userEvent.keyboard("{Enter}");
+
+      await expectFocusOn(() =>
+        within(table()).getByRole("button", { name: "Ubah Internet rumah" }),
+      );
+      expect(fetchApi).toHaveBeenCalledWith(
+        `/api/bills/${INTERNET_BILL}/payments`,
+        expect.objectContaining({ method: "POST" }),
+      );
     });
   });
 

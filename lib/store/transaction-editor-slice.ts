@@ -20,6 +20,12 @@ type TransactionEditorState = {
    * back, and the list gives the focus to that row itself.
    */
   failed: boolean;
+  /**
+   * A delete's Urungkan has settled and the lists have loaded again, with
+   * the id of the row that came back (null: the undo failed), until a list
+   * shown has dealt with the focus (use-focus-after-transaction-restore.ts).
+   */
+  restored: { id: string | null } | null;
 };
 
 const initialState: TransactionEditorState = {
@@ -27,6 +33,7 @@ const initialState: TransactionEditorState = {
   deleteId: null,
   deletedId: null,
   failed: false,
+  restored: null,
 };
 
 const transactionEditorSlice = createSlice({
@@ -70,6 +77,13 @@ const transactionEditorSlice = createSlice({
         state.failed = false;
       }
     },
+    /** From useDeleteTransaction, after the undo's refetch. */
+    restoreSettled(state, action: PayloadAction<string | null>) {
+      state.restored = { id: action.payload };
+    },
+    restoredHandled(state) {
+      state.restored = null;
+    },
   },
 });
 
@@ -82,4 +96,6 @@ export const {
   deleteConfirmed,
   deleteFailed,
   deletedHandled,
+  restoreSettled,
+  restoredHandled,
 } = transactionEditorSlice.actions;

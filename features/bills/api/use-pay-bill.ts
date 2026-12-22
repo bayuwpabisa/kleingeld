@@ -82,7 +82,15 @@ type LinkedTransaction = TransactionDto & {
  * fails when the month is no longer the next one to pay, e.g. paid again
  * meanwhile or an older month was unpaid since; the toast says which month.
  */
-export function useRestoreBillPayment() {
+export function useRestoreBillPayment({
+  onRefetched,
+}: {
+  /**
+   * After it settled and the lists have loaded again, with the new payment
+   * (undefined when it failed), as for useCreateTransaction.
+   */
+  onRefetched?: (saved: TransactionDto | undefined) => void;
+} = {}) {
   const queryClient = useQueryClient();
   const toast = useToast();
 
@@ -99,8 +107,9 @@ export function useRestoreBillPayment() {
     onSuccess() {
       toast.show({ message: "Transaksi dikembalikan" });
     },
-    onSettled() {
-      return refetchAfterChange(queryClient);
+    async onSettled(saved) {
+      await refetchAfterChange(queryClient);
+      onRefetched?.(saved);
     },
   });
 
