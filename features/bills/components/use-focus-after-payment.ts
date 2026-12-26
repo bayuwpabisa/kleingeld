@@ -8,7 +8,8 @@ import { useBillEditor } from "./bill-editor";
  * After a payment, moves the focus to where its bill is now. The Bayar that
  * opened the dialog is gone once the bill moves to the month's payments, and
  * the focus would fall to the page. `bills` are the caller's useBills data;
- * `target` names the element's id in them (null: leave the focus).
+ * `target` names the element's id in them (null: the bill is not shown any
+ * more, e.g. deleted in another tab; the main content takes the focus).
  *
  * The render that marks the bill paid already shows the bills as loaded
  * after the payment: usePayBill waits for that load before the dialog hears
@@ -30,9 +31,14 @@ export function useFocusAfterPayment(
 ) {
   const { paid, paying, clearPaid, unpaid, clearUnpaid } = useBillEditor();
 
-  const moveFocus = useEffectEvent((billId: string) => {
+  function focusBill(billId: string) {
     const id = bills ? target(billId, bills) : null;
-    if (id) document.getElementById(id)?.focus();
+    const element = id ? document.getElementById(id) : null;
+    (element ?? document.getElementById("konten"))?.focus();
+  }
+
+  const moveFocus = useEffectEvent((billId: string) => {
+    focusBill(billId);
     clearPaid();
   });
 
@@ -44,11 +50,7 @@ export function useFocusAfterPayment(
 
   const findFocusAgain = useEffectEvent((billId: string) => {
     const active = document.activeElement;
-    if (active === null || active === document.body) {
-      const id = bills ? target(billId, bills) : null;
-      const element = id ? document.getElementById(id) : null;
-      (element ?? document.getElementById("konten"))?.focus();
-    }
+    if (active === null || active === document.body) focusBill(billId);
     clearUnpaid();
   });
 

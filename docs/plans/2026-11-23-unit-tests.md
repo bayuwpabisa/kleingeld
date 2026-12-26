@@ -1,6 +1,6 @@
 # Plan 23 Nov 2026 (dikerjakan mulai 21 Des): unit/component test, celah coverage, dua temuan C3
 
-Status 26 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. Berikutnya U5a (perbaikan bug itu), rinciannya menunggu review.
+Status 26 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. Berikutnya U5b, rinciannya menunggu review.
 
 Format: klaim di Context memakai tabel dengan kolom bukti; hanya langkah berikutnya (dan langkah investigasi) ditulis detail; langkah lain dirinci setelah langkah sebelumnya selesai, lalu di-review bersama laporannya.
 
@@ -640,11 +640,11 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   **Bahan untuk U6:** `db/testing/test-db.ts` hanya dipakai test, jadi ikut dikecualikan bersama `app/dev/ui/*`, `db/seed.ts`, dan `db/load-env.ts`.
 
   **Belum diputuskan (dari U2b):** di 390, hapus di halaman ubah setelah mencari kembali ke `/transactions` tanpa `q` (`edit-transaction-screen.tsx:62`), sehingga pencariannya hilang dan fokus jatuh ke `body` sebelum Urungkan. Ini mengubah perilaku, bukan celah test, jadi tidak masuk U5. Usul: langkah sendiri setelah U5, bila user mau.
-- [ ] **U5. Test celah**, satu commit per area (U5a detail; lainnya dirinci setelah U5a). Selesai bila: setiap baris berputusan "test" di Hasil U4 punya test dengan cek mutasi, dan pengukuran ulang dengan `u4-verdicts.mjs` tidak menyisakan celah berputusan "test".
+- [ ] **U5. Test celah**, satu commit per area (U5a selesai; U5b detail; lainnya dirinci satu per satu setelah bagian sebelumnya). Selesai bila: setiap baris berputusan "test" di Hasil U4 punya test dengan cek mutasi, dan pengukuran ulang dengan `u4-verdicts.mjs` tidak menyisakan celah berputusan "test".
 
   | Bagian | Isi (tabel Hasil U4) | Commit |
   |---|---|---|
-  | **U5a** | **perbaikan bug** fokus setelah angsuran terakhir yang terlambat | `fix(bills): keep the focus when the last installment is paid late` |
+  | **U5a** (selesai) | **perbaikan bug** fokus setelah angsuran terakhir dibayar untuk bulan selain bulan ini | `fix(bills): keep the focus when an installment is paid off` |
   | U5b | bersama: pagination, toast, tema, `useMediaQuery` | `test(ui): …` |
   | U5c | auth: `SignInOptionsFromUrl` | `test(auth): …` |
   | U5d | transaksi, logika dan hook | `test(transactions): …` |
@@ -654,24 +654,73 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | U5h | kategori | `test(categories): …` |
   | U5i | dashboard: tooltip dan kerangka | `test(dashboard): …` |
 
-  **U5a (menunggu putusan user: diperbaiki di task ini atau tidak).** Selesai bila: setelah angsuran terakhir yang terlambat dibayar, fokus ada di nama tagihannya di "Cicilan"; P1 dan P3 merah lalu hijau, dan cek mutasi sesuai; full jest hijau; cek browser lulus.
+  **U5a. Fokus setelah angsuran terakhir dibayar (keputusan user 26 Des: diperbaiki di task ini).** Selesai bila: setelah angsuran terakhir dibayar untuk bulan selain bulan ini, fokus ada di nama tagihannya di "Cicilan"; P1a, P1b, dan P3 merah lalu hijau, dan cek mutasi sesuai; full jest hijau; cek browser lulus.
 
   | Bagian | File | Perubahan |
   |---|---|---|
-  | Target | `features/bills/components/bills.tsx` › `focusAfterPayment` | sesudah "Sudah dibayar": bila tagihan ada di `installments`, kembalikan id tombol namanya di "Cicilan" (id baru `lunas-{id}`, lewat `buttonId` pada `BillName` di `InstallmentCard`) |
-  | Cadangan | `use-focus-after-payment.ts` › `moveFocus` | target tidak ada → `#konten`, sama dengan `findFocusAgain`; komentar "null: leave the focus" ikut diperbarui |
+  | Target | `features/bills/components/bills.tsx` › `focusAfterPayment` (`:68-75`) | sesudah "Sudah dibayar": bila tagihan ada di `installments`, kembalikan id tombol namanya di "Cicilan" (id baru `cicilan-ubah-{id}`, lewat `buttonId` pada `BillName` di `InstallmentCard`, `:434`) |
+  | Cadangan | `use-focus-after-payment.ts` › `moveFocus` (`:33-37`) | target tidak ada → `#konten`, sama dengan `findFocusAgain` (`:45-53`); komentar "null: leave the focus" ikut diperbarui |
   | Tidak berubah | urutan target yang ada, target di dashboard (judul kartu), alur Urungkan | — |
 
   | # | Keadaan → kejadian | Hasil | Label dan test (`pay-bill-dialog.test.tsx`) |
   |---|---|---|---|
-  | P1 | angsuran terakhir, terlambat → dibayar | fokus di "Ubah tagihan …" di bagian Cicilan | **merah**; mutasi: cabang `installments` dihapus |
-  | P2 | P1 → Urungkan | fokus tetap di nama itu, karena kartunya ada di kedua keadaan | penjaga; mutasi: penjaga `body` di `findFocusAgain` dimatikan |
-  | P3 | tagihan dihapus di tab lain, sehingga hilang dari daftar setelah dibayar | fokus di `#konten` | **merah**; mutasi: cadangan dihapus |
-  | P4 | bulan ini dibayar; masih ada bulan terlambat; daftar gagal dimuat; dashboard | seperti sekarang | penjaga yang sudah ada (`:551`, `:585`, `:617`, `bill-overview.test.tsx`) |
+  | P1a | angsuran terakhir, terlambat → dibayar | fokus di "Ubah tagihan …" di bagian Cicilan | **merah**; mutasi Q1: cabang `installments` dihapus |
+  | P1b | angsuran terakhir, bulan pertamanya bulan depan → dibayar lebih awal | sama dengan P1a | **merah**; mutasi Q1 |
+  | P2 | P1a → Urungkan | fokus tetap di nama itu, karena kartunya ada di kedua keadaan | penjaga; mutasi Q2: penjaga `body` di `findFocusAgain` dimatikan |
+  | P3 | tagihan dihapus di tab lain, sehingga hilang dari daftar setelah dibayar | fokus di `#konten` | **merah**; mutasi Q3: cadangan dihapus |
+  | P4 | bulan ini dibayar; masih ada bulan terlambat; daftar gagal dimuat; dashboard | seperti sekarang | penjaga yang sudah ada (`:551`, `:585`, `:617`, `bill-overview.test.tsx:277`, `:337`) |
 
-  Fixture P1 memakai status dari `billSchedule` asli, bukan ditulis tangan, supaya `next` dan `thisMonth` null berasal dari aturan yang sebenarnya.
+  Fixture P1 memakai status dari `billSchedule` asli, bukan ditulis tangan, supaya `next` dan `thisMonth` null berasal dari aturan yang sebenarnya. `afterPayment` di API tiruan (`:48-66`) selalu mengisi `next`, jadi cabang "bulan lain"-nya ikut memakai `billSchedule`.
 
-  **Cek browser U5a:** masuk demo; hapus transaksi "Cicilan laptop" Desember lalu November; ubah total angsurannya menjadi 7; bayar November (angsuran 7/7). Langkah data ini dibaca dari kode seed 26 Des (Desember = angsuran 8/12) dan **BELUM TERBUKTI** di browser; dicoba sekali sebelum run dihitung. 390/1024/1440 × terang/gelap, 1 run = 6, masing-masing mulai dari masuk demo (paling banyak 5 kali per 60 detik). Lulus bila 6/6: fokus akhir di nama tagihan di "Cicilan", `:focus-visible`, dan tidak ada baris log `body` setelah dialog tertutup; axe `/bills` 0 pelanggaran di 390 gelap dan 1440 terang; screenshot dilihat. Satu gagal → berhenti, tanpa commit.
+  **Cek browser U5a (`next dev`, port 3000).** Masuk demo sekali. Sebelum setiap run, data disiapkan lewat API: transaksi "Cicilan laptop" periode November dan Desember dihapus, dan total angsurannya 7, sehingga yang harus dibayar = November, angsuran 7/7. Alur dengan keyboard: Bayar → Enter di "Tandai dibayar" → F8 → Enter di "Urungkan".
+  - Sebelum perbaikan: 1 run di 1440 terang harus menunjukkan bug (fokus akhir `body`). Ini juga membuktikan langkah datanya. Bila bug tidak muncul → berhenti, diagnosisnya ditinjau ulang.
+  - Pembanding: 1 run "Paket data" (alur yang sudah benar), untuk lamanya fokus di `body` antara dialog tertutup dan fokus pindah (rancangan yang ada: satu frame).
+  - Sesudah: 390/1024/1440 × terang/gelap, 1 run = 6. Lulus bila 6/6: setelah bayar, fokus di `cicilan-ubah-…` dan `:focus-visible`; jeda `body` paling lama 3 frame; tidak ada `body` lagi sesudahnya; setelah Urungkan fokus tetap di nama itu. Axe `/bills` 0 pelanggaran di 390 gelap dan 1440 terang; screenshot dilihat. Satu gagal → berhenti, tanpa commit.
+  - Akhir: masuk demo lagi, yang me-reset datanya.
+
+  **Cek plan 26 Des, HEAD `853ea17`** (sebelum U5a; ditulis dan dieksekusi di giliran yang sama, keputusan user 26 Des: satu langkah utuh per giliran). Nomor R dijelaskan di Catatan perbaikan:
+
+  | # | Butir | Putusan |
+  |---|---|---|
+  | 1 | Status | OK: branch `test/unit-test-gaps`, tree bersih, port 3000/3100 kosong, 0 proses node, CPU 14%; `ListAgents`: 5 sesi lain, semuanya idle. **Diperbaiki:** U5a tidak lagi menunggu putusan |
+  | 2 | Klaim ke kode sekarang | OK: `focusAfterPayment` `:68-75`, `moveFocus` `:33-37`, test P4 di baris yang disebut. **Diperbaiki (R1):** "terlambat" bukan satu-satunya jalan ke bug ini |
+  | 3 | Sampai yang dilihat pengguna | OK: `InstallmentCard` dirender untuk semua cicilan (`bill-overview.ts` › `installments`), juga yang lunas. Kartu yang lunas pindah ke urutan akhir (`byDueDate`), jadi elemennya bisa berpindah di DOM; dicek di browser, karena "Cicilan HP" di seed juga lunas |
+  | 4 | Konsisten | **diperbaiki (R2):** id `lunas-{id}` keliru untuk kartu yang belum lunas |
+  | 5 | Test berlabel | **diperbaiki (R3, R4):** fixture `afterPayment`, dan `#konten` untuk P3 |
+  | 6 | Aturan keputusan | **diperbaiki (R5):** syarat "tidak ada `body` setelah dialog tertutup" bertentangan dengan rancangan hook |
+  | 7 | Mandiri | **diperbaiki (R6):** bug belum pernah dilihat di browser; ditambah run sebelum perbaikan dan pembanding |
+  | 8 | Ukuran | OK: 2 file kode, 1 file test, satu area, satu commit |
+  | 9 | Teks segar | **diperbaiki:** baris status di atas |
+
+  **Hasil U5a (26 Des; log `red.txt`, `green.txt`, `before.txt`, `after.txt`, `jest-1.log`, `jest-2.log` di scratchpad sesi `500450289634`).**
+  - **Merah dulu:** 4 test merah (P1a, P1b, P2, P3), 21 lama hijau, tanpa `console.error`; semuanya "Received element with focus: `<body>`". P2 ikut merah karena syarat awalnya adalah P1a.
+  - **Sesudah kode:** test tagihan dan kartu dashboard 191/191.
+  - **Mutasi:** Q1 → P1a, P1b, P2 merah. Q2 → P2 merah, bersama dua test U2a. Q3 → hanya P3 merah. File pulih byte demi byte setiap kali, dan hash `git diff` sama sebelum dan sesudahnya.
+  - tsc, eslint `--max-warnings=0`, prettier exit 0. Full jest dalam dua shard bersamaan (masing-masing 3 worker, server dev dan browser sudah ditutup): keduanya exit 0, 65 + 64 = 129 suite = 129 file test, 1.390 test, 59 s, 0 `console.error`.
+  - **Browser** (`next dev` 16.4.6, akun demo, `u5a-browser.sh`):
+
+    | Run | Setelah bayar | Frame di `body` | Setelah Urungkan |
+    |---|---|---|---|
+    | sebelum, 1440 terang | `body`, tidak pernah pindah | — | Bayar Cicilan laptop (perbaikan U2a) |
+    | pembanding "Paket data", 1440 terang | nama di "Sudah dibayar" | 1 | Bayar Paket data |
+    | sesudah, 390/1024/1440 × terang/gelap | 6/6 nama di "Cicilan", `:focus-visible`, garis 2px | 1 di semua run | 6/6 tetap di nama itu |
+
+    Setelah fokus pindah, `body` tidak muncul lagi di run mana pun. Kartu lunas pindah ke bawah "Cicilan HP" dan fokusnya tetap. Keenam screenshot dilihat: garis fokus terlihat dan tidak tertutup toast.
+  - Axe `/bills` dengan toast: 0 pelanggaran di 390 gelap dan 1440 terang. Satu "incomplete" `color-contrast` di 1440 terang: teks baris yang sebagian tertutup toast, sehingga axe tidak bisa menentukan latarnya.
+  - Data demo di-reset lewat masuk demo: "Cicilan laptop" kembali 8/12.
+  - **Tidak dicek di browser:** P1b (dibayar lebih awal) dan P3 (tagihan hilang); keduanya dijaga test.
+
+  **U5b. Test bersama (`test(ui): …`; hanya test, tanpa perubahan kode).** Selesai bila: kelima celah "bersama" di Hasil U4 punya test, setiap test merah di bawah mutasinya, dan full jest hijau. Kode dibaca 26 Des di HEAD U5a; Cek plan dijalankan sebelum eksekusi.
+
+  | # | File kode → file test | Kejadian → hasil | Mutasi yang harus memerahkannya |
+  |---|---|---|---|
+  | V1 | `components/ui/pagination.tsx` → `pagination.test.tsx` | halaman 3 dari 5, klik "Halaman sebelumnya" → `onPageChange` dipanggil sekali dengan 2 | `page - 1` → `page` |
+  | V2 | `components/ui/toast.tsx` › `handleFocus` → `toast.test.tsx` | fokus di tombol halaman → F8 (Urungkan) → Tab (Tutup) → Escape: toast tertutup, fokus kembali ke tombol halaman | `!event.currentTarget.contains(from)` dihapus: tempat kembali menjadi Urungkan, yang hilang bersama toast |
+  | V3 | `lib/theme.ts` › `readTheme` → `theme-provider.test.tsx` | `localStorage.getItem` melempar → pilihan "Sistem", tanpa galat | `catch` melempar ulang |
+  | V4 | `theme-provider.tsx` › `getServerSnapshot` → `theme-provider.test.tsx` | tema tersimpan "dark", `renderToString` → yang terpilih "Sistem" | snapshot server → `"dark"` |
+  | V5 | `lib/use-media-query.ts` → `use-media-query.test.ts` | `renderToString` → `null` | snapshot server → `false` |
+
+  Semuanya **penjaga**: kodenya sudah benar, jadi hijau sejak awal, dan perannya dibuktikan oleh mutasi. `renderToString` untuk V4 sudah dicoba di U4; untuk V5 **BELUM TERBUKTI**. Tidak ada cek browser, karena tidak ada kode app yang berubah.
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
   - hasil U0: timeout bukan karena coverage, tapi run pertama mencapai 19–21 s dengan batas 20 s. Yang perlu diputuskan bersama user: apakah dugaan "cache dingin" dibuktikan dulu (mis. dua run berturut-turut setelah cache Jest dibersihkan), dan bagaimana CI, yang selalu dingin, diperlakukan;
   - pilihan provider (`v8` vs babel diukur, dan angka batas diukur dengan provider yang dipilih);
@@ -730,3 +779,11 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - **Q5, kontrol tidak mirip kasusnya:** kontrol bfcache memakai `location.href`, sedangkan Keluar memakai `replace` dari dokumen yang punya entri riwayat lain. Ditambah K2 dan catatan `Cache-Control`; kesimpulannya dibatasi ke Chromium.
 - **26 Des, eksekusi U3 dan U3b:** (1) versi pertama `sign-in-options.tsx` memakai `const { error }`, yang menutupi prop `error` komponen itu; dikembalikan ke `result`, lalu test dan N2 diulang. (2) Log tiga run browser kubaca saat run-nya masih berjalan, sehingga penilai menulis "FAIL"; setelah run selesai, ketiganya dinilai ulang dan lulus. Ke depan, penilai dijalankan setelah baris `errors:` ada di log. (3) Test dan mutasi U3b berjalan bersamaan dengan cek browser U3-1 dan memperlambat satu run (390 terang). Hasilnya tidak terpengaruh karena yang dicek bukan waktu, tetapi ini melanggar aturan satu pekerjaan berat dalam satu waktu.
 - **26 Des, U4:** (1) Tabel gap check 21 Des hanya memuat sebagian file di bawah 100%; langkah lama "file berputusan test atau U4" akan melewatkan antara lain `bills.tsx`, tempat bug fokus itu. Cakupan diperluas ke semua file sebelum mengukur. (2) Perintah pertamaku macet 2 menit karena `cat > /tmp/x` tanpa masukan menunggu stdin; dihentikan, tidak ada file yang tertulis, dan run jest di giliran yang sama gagal karena config-nya belum ada. (3) Tiga putusan semula kukira "e2e" (tooltip grafik, HTML server untuk tema dan daftar). Setelah dicoba dengan test sementara, ketiganya bisa diuji di Jest, jadi putusannya "test". Semua test sementara dihapus (`git status` hanya memuat plan ini).
+- **26 Des, Cek plan U5a:** enam hal di rincian yang ditulis di U4:
+  - **R1, cakupan terlalu sempit:** bug disebut hanya terjadi pada angsuran "terlambat". Cicilan yang bulan pertamanya bulan depan (`firstPeriodFor`) dan tinggal satu angsuran juga kena bila dibayar lebih awal, karena bulan ini juga di luar jadwalnya. Ditambah P1b; pesan commit diganti.
+  - **R2, id:** `lunas-{id}` akan menempel juga di kartu yang belum lunas. Diganti `cicilan-ubah-{id}`.
+  - **R3, fixture:** API tiruan selalu mengisi `next` setelah bulan lain dibayar, jadi keadaan bug ini tidak akan pernah terbentuk. Cabangnya kini memakai `billSchedule`.
+  - **R4, P3:** halaman di test tidak punya `#konten`; test merendernya sendiri.
+  - **R5, syarat browser:** "tidak ada `body` setelah dialog tertutup" pasti gagal, karena hook sengaja memindahkan fokus satu frame kemudian. Diganti batas 3 frame, dengan run pembanding.
+  - **R6, bukti browser:** tidak ada run sebelum perbaikan, dan masuk demo di setiap run tidak perlu. Ditambah run "sebelum"; data disiapkan ulang lewat API.
+- **26 Des, eksekusi U5a:** (1) Versi pertama test memakai `waitFor` untuk fokus. Batas tunggunya 5 s sama dengan batas test, sehingga merahnya hanya "Exceeded timeout", disertai `console.error` dari test yang terpotong. Diganti: tunggu dialog tertutup dan dua frame, lalu periksa fokus langsung. (2) Nama `isPaid` di `focusAfterPayment` menyesatkan (isinya membandingkan id, bukan status); diganti `isPaidBill` sebelum test hijau pertama, lewat `sed`, bukan Edit (aturan 1 hanya melarangnya untuk teks ber-backslash, backtick, atau `$`). (3) Salinan `mutate.mjs` gagal karena `mkdir -p` ditolak di Git Bash (aturan 16), jadi percobaan mutasi pertama tidak menjalankan apa pun; diulang dengan skrip asli.
