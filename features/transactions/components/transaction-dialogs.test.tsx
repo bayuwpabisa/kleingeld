@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
@@ -41,6 +42,8 @@ const categories: CategoryDto[] = [
 
 let server: TransactionDto[];
 let nextId: number;
+/** While set, every summary request waits for it (holdSummary). */
+let summaryHeld: Promise<void> | null;
 
 function toDto(id: string, input: TransactionInput): TransactionDto {
   const category = categories.find((c) => c.id === input.categoryId);
@@ -65,6 +68,7 @@ function toDto(id: string, input: TransactionInput): TransactionDto {
 beforeEach(() => {
   setUrl("/transactions");
   nextId = 1;
+  summaryHeld = null;
   server = [
     toDto("00000000-0000-4000-8000-000000000001", {
       type: "expense",
@@ -80,6 +84,7 @@ beforeEach(() => {
     const id = path.split("/")[3]?.split("?")[0];
     if (path === "/api/categories") return categories;
     if (path.startsWith("/api/transactions/summary")) {
+      await summaryHeld;
       const sum = (type: string) => {
         const rows = server.filter((t) => t.type === type);
         return {
@@ -178,6 +183,28 @@ function billPayment(): TransactionDto {
  */
 const expectFocusOn = (element: () => HTMLElement) =>
   waitFor(() => expect(element()).toHaveFocus(), { timeout: 1000 });
+
+/**
+ * Once nothing loads or saves any more, holds every summary request from
+ * then on, so the list comes back first; the result lets them through and
+ * waits until everything has settled again.
+ */
+async function holdSummary(queryClient: QueryClient) {
+  const settled = () =>
+    waitFor(() => {
+      expect(queryClient.isFetching()).toBe(0);
+      expect(queryClient.isMutating()).toBe(0);
+    });
+  await settled();
+  let release = () => {};
+  summaryHeld = new Promise((resolve) => {
+    release = resolve;
+  });
+  return async () => {
+    release();
+    await settled();
+  };
+}
 
 async function confirmDelete() {
   const dialog = await screen.findByRole("dialog", {
@@ -434,6 +461,50 @@ describe("transaction dialogs (desktop)", () => {
         `/api/bills/${INTERNET_BILL}/payments`,
         expect.objectContaining({ method: "POST" }),
       );
+    });
+
+    // The summary loads again too, and may come back after the list. The
+    // row gets the focus as soon as the list shows it, not once the summary
+    // is back too: until then the focus was on the page (U2c).
+    it("goes to the row that came back before a slow summary has loaded", async () => {
+      const { queryClient } = setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Makan siang" }),
+      );
+      await confirmDelete();
+      await expectFocusOn(() =>
+        screen.getByRole("link", { name: "Tambah transaksi" }),
+      );
+      const release = await holdSummary(queryClient);
+
+      await userEvent.keyboard("{F8}");
+      await userEvent.keyboard("{Enter}");
+
+      await expectFocusOn(() =>
+        within(table()).getByRole("button", { name: "Ubah Makan siang" }),
+      );
+      await release();
+    });
+
+    it("goes to a bill's payment that came back before a slow summary has loaded", async () => {
+      server = [billPayment()];
+      const { queryClient } = setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Internet rumah" }),
+      );
+      await confirmDelete();
+      await expectFocusOn(() =>
+        screen.getByRole("link", { name: "Tambah transaksi" }),
+      );
+      const release = await holdSummary(queryClient);
+
+      await userEvent.keyboard("{F8}");
+      await userEvent.keyboard("{Enter}");
+
+      await expectFocusOn(() =>
+        within(table()).getByRole("button", { name: "Ubah Internet rumah" }),
+      );
+      await release();
     });
   });
 

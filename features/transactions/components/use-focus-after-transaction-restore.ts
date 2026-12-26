@@ -17,8 +17,14 @@ import { focusRowOrList, rowControl } from "@/lib/use-focus-after-delete";
  * (on the row next to the deleted one, or moved on meanwhile) stays.
  *
  * The rows carry the server's id by then, so there is no temporary row to
- * focus. A list hidden by <Activity> runs no effects; it deals with the undo
- * when it shows again, by the same rule.
+ * focus. `restored` is set as soon as the lists are back, before TanStack
+ * Query tells the list itself (it does so a task later). The row is in the
+ * DOM all the same, because this hook sits in the component that reads the
+ * list's query: the render this state starts reads the new rows, and the
+ * effect runs after that render. So keep it there, not in a child.
+ *
+ * A list hidden by <Activity> runs no effects; it deals with the undo when
+ * it shows again, by the same rule.
  */
 export function useFocusAfterTransactionRestore(
   container: RefObject<HTMLElement | null>,

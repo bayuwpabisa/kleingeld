@@ -4,6 +4,7 @@ import { useToast } from "@/components/ui/toast";
 import { transactionKeys } from "@/features/transactions/api/keys";
 import {
   failureToast,
+  listsRefetched,
   refetchAfterChange,
 } from "@/features/transactions/api/optimistic";
 import { deleteTransaction } from "@/features/transactions/api/requests";
@@ -86,8 +87,9 @@ export function useRestoreBillPayment({
   onRefetched,
 }: {
   /**
-   * After it settled and the lists have loaded again, with the new payment
-   * (undefined when it failed), as for useCreateTransaction.
+   * After it settled and the lists have loaded again (not the totals,
+   * budgets and bills), with the new payment (undefined when it failed), as
+   * for useCreateTransaction.
    */
   onRefetched?: (saved: TransactionDto | undefined) => void;
 } = {}) {
@@ -108,8 +110,12 @@ export function useRestoreBillPayment({
       toast.show({ message: "Transaksi dikembalikan" });
     },
     async onSettled(saved) {
-      await refetchAfterChange(queryClient);
-      onRefetched?.(saved);
+      const done = refetchAfterChange(queryClient);
+      if (onRefetched) {
+        await listsRefetched(queryClient);
+        onRefetched(saved);
+      }
+      await done;
     },
   });
 

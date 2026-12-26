@@ -7,6 +7,7 @@ import { insertTransaction } from "./cache";
 import {
   cachedCategory,
   failureToast,
+  listsRefetched,
   refetchAfterChange,
   restoreLists,
   snapshotLists,
@@ -21,7 +22,9 @@ type CreateOptions = {
   /**
    * After the save settled and the lists have loaded again, with the
    * server's copy (undefined when it failed). The rows then carry the
-   * server's id, not the temporary one.
+   * server's id, not the temporary one. It does not wait for the totals,
+   * budgets and bills, which may come later; the mutation itself settles
+   * only once those are back too.
    */
   onRefetched?: (saved: TransactionDto | undefined) => void;
 };
@@ -71,8 +74,12 @@ export function useCreateTransaction({
       toast.show({ message: successMessage });
     },
     async onSettled(saved) {
-      await refetchAfterChange(queryClient);
-      onRefetched?.(saved);
+      const done = refetchAfterChange(queryClient);
+      if (onRefetched) {
+        await listsRefetched(queryClient);
+        onRefetched(saved);
+      }
+      await done;
     },
   });
 

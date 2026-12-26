@@ -11,13 +11,16 @@ import type {
   TransactionDto,
   TransactionInput,
   TransactionPage,
+  TransactionSummary,
 } from "@/schemas/transaction";
 import { renderHookWithProviders } from "@/test/render-with-providers";
 
-import { DEFAULT_LIST_QUERY } from "../list-query-url";
+import { DEFAULT_LIST_QUERY, filtersOf } from "../list-query-url";
 import { transactionKeys } from "./keys";
 import { useCreateTransaction } from "./use-create-transaction";
 import { useDeleteTransaction } from "./use-delete-transaction";
+import { useTransactionSummary } from "./use-transaction-summary";
+import { useTransactions } from "./use-transactions";
 import { useUpdateTransaction } from "./use-update-transaction";
 
 jest.mock("@/lib/api/client", () => ({
@@ -445,6 +448,156 @@ describe("linked to a bill", () => {
 
     await waitFor(() => expect(seen).toHaveLength(1));
     expect(seen).toStrictEqual([{ restored: { id: null }, refetched: true }]);
+  });
+});
+
+// On the page, Urungkan loads the list and its summary again. The list names
+// the row that came back as soon as the lists are back, so a slow summary
+// does not leave the focus on the page meanwhile (U2c); and neither of them
+// is requested twice for it.
+describe("Urungkan beside a list and its summary", () => {
+  const BILL_ID = "0b6e5f00-0000-4000-8000-0000000000b1";
+  const payment: TransactionDto = {
+    ...existing,
+    amount: 330_000,
+    date: "2026-11-05",
+    note: "Internet rumah",
+    bill: { id: BILL_ID, period: "2026-11", name: "Internet rumah" },
+  };
+  const summary: TransactionSummary = {
+    income: { total: 0, count: 0 },
+    expense: { total: 35_000, count: 1 },
+    balance: -35_000,
+  };
+
+  /**
+   * The delete hook beside an active list and summary, as on the page, with
+   * `transaction` deleted and that delete settled. The fake API keeps the
+   * list's rows. `undo(answer)` holds every summary request from then on,
+   * presses Urungkan with `answer` as the server's reply to the restore,
+   * and returns every value `restored` is set to, with the ids the cached
+   * list held at that moment. `release()` lets the summary through and waits
+   * until everything has settled.
+   */
+  async function deletedOnScreen(transaction: TransactionDto) {
+    let rows = [transaction];
+    let held: Promise<void> | null = null;
+    let releaseHeld = () => {};
+    let answer = async (): Promise<TransactionDto> => transaction;
+    const requests: string[] = [];
+    fetchApi.mockImplementation(async (path, init) => {
+      const method = init?.method ?? "GET";
+      requests.push(`${method} ${path}`);
+      if (method === "DELETE") {
+        rows = [];
+        return undefined;
+      }
+      if (method === "POST") {
+        const saved = await answer();
+        rows = [saved];
+        return saved;
+      }
+      if (path === "/api/transactions/summary") {
+        await held;
+        return summary;
+      }
+      if (path === "/api/transactions") {
+        return { data: rows, page: 1, pageSize: 20, total: rows.length };
+      }
+      throw new Error(`unexpected request: ${method} ${path}`);
+    });
+
+    const utils = setup(() => {
+      useTransactions(DEFAULT_LIST_QUERY);
+      useTransactionSummary(filtersOf(DEFAULT_LIST_QUERY));
+      return useDeleteTransaction();
+    });
+    const settled = () =>
+      waitFor(() => {
+        expect(utils.queryClient.isFetching()).toBe(0);
+        expect(utils.queryClient.isMutating()).toBe(0);
+      });
+    await settled();
+    act(() => utils.result.current.mutate(transaction.id));
+    await waitFor(() => expect(utils.result.current.isSuccess).toBe(true));
+    await settled();
+
+    const undo = (reply: () => Promise<TransactionDto>) => {
+      answer = reply;
+      held = new Promise((resolve) => {
+        releaseHeld = resolve;
+      });
+      requests.length = 0;
+      const seen: Array<{ restored: unknown; rows: string[] | undefined }> = [];
+      utils.store.subscribe(() => {
+        const { restored } = utils.store.getState().transactionEditor;
+        if (restored === null || restored === seen.at(-1)?.restored) return;
+        seen.push({
+          restored,
+          rows: utils.list()?.data.map((t) => t.id),
+        });
+      });
+      act(() => {
+        utils.store.dispatch(runToastAction(utils.toast()?.id ?? ""));
+      });
+      return seen;
+    };
+    const release = async () => {
+      releaseHeld();
+      await settled();
+    };
+    return { undo, release, requests };
+  }
+
+  describe.each([
+    ["a transaction", existing, "POST /api/transactions"],
+    ["a bill's payment", payment, `POST /api/bills/${BILL_ID}/payments`],
+  ])("for %s", (_name, transaction, restoreRequest) => {
+    const saved = async () => ({ ...transaction, id: "again" });
+    const refused = async (): Promise<TransactionDto> => {
+      throw serverError();
+    };
+    // The fake API answers at once, so 1 s is plenty, and a failure then
+    // reads as one (waitFor's 5 s equals the test's own limit).
+    const named = (seen: unknown[]) =>
+      waitFor(() => expect(seen).toHaveLength(1), { timeout: 1000 });
+
+    it("names the row as soon as the lists are back, while the summary still loads", async () => {
+      const page = await deletedOnScreen(transaction);
+      const seen = page.undo(saved);
+
+      await named(seen);
+      expect(seen).toStrictEqual([
+        { restored: { id: "again" }, rows: ["again"] },
+      ]);
+      await page.release();
+    });
+
+    it("loads the list and the summary once each", async () => {
+      const page = await deletedOnScreen(transaction);
+      page.undo(saved);
+
+      await waitFor(() =>
+        expect(page.requests).toContain("GET /api/transactions/summary"),
+      );
+      await page.release();
+      expect([...page.requests].sort()).toStrictEqual(
+        [
+          restoreRequest,
+          "GET /api/transactions",
+          "GET /api/transactions/summary",
+        ].sort(),
+      );
+    });
+
+    it("names no row as soon as the lists are back when the undo fails", async () => {
+      const page = await deletedOnScreen(transaction);
+      const seen = page.undo(refused);
+
+      await named(seen);
+      expect(seen).toStrictEqual([{ restored: { id: null }, rows: [] }]);
+      await page.release();
+    });
   });
 });
 

@@ -74,6 +74,20 @@ export function refetchAfterChange(queryClient: QueryClient) {
   ]);
 }
 
+/**
+ * Resolves once the lists on screen have loaded again, without waiting for
+ * the totals, budgets and bills. Call it right after refetchAfterChange: it
+ * joins the list requests that one started (`cancelRefetch: false`), so it
+ * asks the server for nothing more. Urungkan uses it to move the focus to
+ * the row that came back as soon as the list shows it.
+ */
+export function listsRefetched(queryClient: QueryClient) {
+  return queryClient.refetchQueries(
+    { queryKey: transactionKeys.lists(), type: "active" },
+    { cancelRefetch: false },
+  );
+}
+
 /** A transaction from any cached list or detail, for edits and undo. */
 export function findCachedTransaction(
   queryClient: QueryClient,
