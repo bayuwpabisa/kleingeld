@@ -1,6 +1,6 @@
 # Plan 23 Nov 2026 (dikerjakan mulai 21 Des): unit/component test, celah coverage, dua temuan C3
 
-Status 26 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. Berikutnya U3 (Keluar = muat ulang penuh): rinciannya belum ditulis. Sesi berikutnya menulis rincian U3, lalu Cek plan, lalu menunggu "lanjut".
+Status 26 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. Berikutnya U3b (tombol masuk saat jaringan putus), lalu berhenti sebelum U4.
 
 Format: klaim di Context memakai tabel dengan kolom bukti; hanya langkah berikutnya (dan langkah investigasi) ditulis detail; langkah lain dirinci setelah langkah sebelumnya selesai, lalu di-review bersama laporannya.
 
@@ -58,6 +58,8 @@ Production 20 Des, dipindah ke task ini atas keputusan user 21 Des (`docs/plans/
 - **Fokus setelah Urungkan = ke yang kembali** (bila penyebabnya terbukti): ke tombol Bayar tagihan itu (`bayar-{id}`) atau ke baris transaksi yang dipulihkan. Rancangan rincinya ditulis setelah U1; bila hasil U1 menuntut rancangan lain, user memilih lagi.
 
 - **Fokus setelah Urungkan (setelah U1):** fokus dipindah ke barang yang kembali **hanya bila fokus sudah jatuh ke `body`**. Alur yang sekarang benar tidak berubah.
+
+- **Cara berhenti (user, 26 Des):** satu langkah utama per giliran. U3 dikerjakan utuh (U3-0, U3-1, U3b) tanpa berhenti di antaranya, dicek ulang, lalu berhenti sebelum U4; pola yang sama untuk U4 sampai U7.
 
 ## Tujuan dan batasan
 - Tujuan: tidak ada Urungkan yang meninggalkan fokus di `body`; tidak ada data akun di DOM setelah Keluar; setiap celah nyata punya test yang membuktikan perilaku, bukan sekadar menjalankan baris; CI menjaga coverage, termasuk logika kritis per file.
@@ -406,7 +408,144 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
     | screenshot | dilihat: (c) 1440 terang dengan penundaan, (b) 1024 gelap, (c) 390 gelap, (a) /bills 1024 gelap; ring terlihat di keempatnya |
 
   - `/_next/mcp` `get_errors`: kosong. Browser ditutup dan `next dev` dihentikan. Full jest tidak diulang, karena keenam hash masih sama dengan yang diuji run 2 U2c-1.
-- [ ] **U3. Keluar = muat ulang penuh.** Selesai bila: test (berhasil → navigasi penuh ke `/`; gagal → tetap di halaman + toast) merah lalu hijau, dan setelah Keluar DOM tidak memuat nama atau email akun. Detail: setelah U2. Bahan rincian: preseden `redirectToLogin` di `lib/query-client.ts` (navigasi penuh, bisa diganti di test lewat `onUnauthorized`); alasan memakai `replace`, bukan `assign`; kemungkinan balapan 401 dari refetch yang sedang berjalan dengan `replace("/")` (diamati, bukan langsung diperbaiki); nasib `useResetOnHide` di `SignOutButton` (dibuktikan sebelum dihapus). Saran review: U3 bisa dikerjakan sebelum U1/U2 karena kecil dan berdiri sendiri (user memutuskan).
+- [x] **U3. Keluar = muat ulang penuh (detail; U3-0 lalu U3-1).** Commit `fix(auth): leave with a full page load when signing out`. Selesai bila: setelah Keluar, `/` dibuka dengan muat ulang penuh dan DOM tidak memuat nama atau email akun; bila Keluar gagal, baik karena jawaban error **maupun jaringan putus**, pengguna tetap di halaman, melihat toast, dan tombolnya aktif lagi; setiap test sesuai labelnya dan lolos cek mutasi; full jest hijau.
+
+  **Context (dicek 26 Des di HEAD `202b695`):**
+
+  | Klaim | Bukti | Putusan |
+  |---|---|---|
+  | Keluar berpindah di sisi klien, jadi pohon React dan halaman tersembunyi tetap hidup | `sign-out-button.tsx:38-40` (`router.replace("/")` + `router.refresh()`) | terbukti (kode); DOM-nya diukur di U3-0 |
+  | Nama dan email dirender di sidebar dan di Pengaturan | `user-card.tsx:37-39`; dipakai `app/(app)/layout.tsx:31`, `settings/page.tsx:38` | terbukti |
+  | Next menganjurkan navigasi browser penuh untuk logout | `node_modules/next/dist/docs/01-app/02-guides/preserving-ui-state.md:257` | terbukti |
+  | `/` tidak memuat nama atau email akun, jadi pencarian di DOM tidak salah tangkap | `grep` "Akun Demo" dan email di `app`, `components`, `features`, `lib`, `db`: hanya `db/demo/demo-user.ts:5-6`, halaman dev `app/dev/ui/page.tsx:102`, satu komentar, dan satu test; `.next/server/app/index.html` (build 11 Des): 0. Halaman itu punya teks "akun demo" huruf kecil, jadi pencarian peka huruf besar | terbukti |
+  | `replace`, bukan `assign`: entri riwayat halaman app diganti, jadi Back tidak kembali ke entri itu | definisi `location.replace` | terbukti untuk entri terakhir. Entri app **sebelumnya** (mis. `/dashboard`) tetap ada; apakah Back memulihkannya dari bfcache **BELUM TERBUKTI** → U3-0 dan U3-1 |
+  | ESLint tidak menolak `location.replace("/")` | aturan `no-location-assign-relative-destination` hanya memeriksa `assign` dan `href` | terbukti (kode); tanpa komentar `eslint-disable` |
+  | `window.location.replace` tidak bisa di-spy di jsdom | jsdom 26.1.0: `writable: false, configurable: false` (`generated/Location.js:324-326`) | terbukti (skrip Node 26 Des). Karena itu navigasinya dipisah ke satu modul kecil yang di-mock |
+  | `replace` ke hash bisa diuji di jsdom, dan berbeda dari `assign` | skrip yang sama: `replace("/#a")` → `history.length` 1→1; `assign("/#b")` → 1→2 | terbukti |
+  | **Temuan baru:** saat jaringan putus, `authClient.signOut()` **melempar** `TypeError`, bukan mengembalikan `{ error }` | skrip Node dengan `fetch` yang ditolak: "THREW TypeError Failed to fetch"; `@better-fetch/fetch/dist/index.js:514` tanpa `try`, `catchAllError` (`:683`) tidak dipakai better-auth | terbukti. `sign-out-button.tsx:28` tidak menangkapnya: tombol macet sibuk, tanpa toast |
+  | Refetch yang sedang berjalan saat Keluar tidak membelokkan ke `/login`, **karena** `queryClient.clear()` | `clear` → `remove` → `query.destroy()` → `cancel({ silent: true })` (`queryCache.ts:235-260`, `query.ts:439-443`); pembatalan diam tidak memanggil `onError` global (`query.ts:891-894`, sebelum `:912`) | terbukti (kode), dijaga T5 |
+
+  **Rancangan:**
+
+  | Bagian | File | Perubahan |
+  |---|---|---|
+  | Navigasi | baru: `lib/replace-page.ts` | `replacePage(url)` = `window.location.replace(url)`, dengan komentar: apa yang dibuang, dan mengapa modul sendiri |
+  | Tombol | `features/auth/components/sign-out-button.tsx` | `router.replace` + `router.refresh` → `replacePage("/")`; `useRouter` dihapus; `authClient.signOut().catch((error: unknown) => ({ error }))`, supaya jaringan putus melewati jalur gagal yang sudah ada |
+  | Dokumen | `AGENTS.md:64` | satu kalimat: Keluar membuka `/` lewat `replacePage`, sehingga halaman tersembunyi juga dibuang |
+
+  - **`queryClient.clear()` dan `toast.dismiss()` tetap.** Halaman lama masih hidup sampai `/` tiba. Tanpa keduanya, refetch yang berjalan atau Urungkan yang diklik mendapat 401, lalu `redirectToLogin` (`query-client.ts:21-25`) mengalahkan `replace("/")`. Komentarnya ditulis ulang dengan alasan ini.
+  - **`useResetOnHide` tetap.** Setelah perubahan ini, menurut kode, jalurnya tinggal satu: pengguna menghentikan pemuatan `/` (Esc), lalu berpindah halaman dan masuk lagi. Menghapusnya perlu bukti bahwa jalur itu tidak ada; mempertahankannya satu baris dan test-nya sudah ada. Hanya komentarnya diperbarui.
+  - **Diterima, tidak diperbaiki:** mutasi (mis. hapus transaksi) yang masih berjalan saat Keluar dan dijawab 401 sebelum `/` tiba membuka `/login`, bukan `/` (`mutation.ts:404`; `clear()` tidak menghentikan mutasi). Sama seperti sekarang, dan tidak ada data akun yang tampil.
+  - **Tidak berubah:** `redirectToLogin`, `DemoSignInButton`, dan `SignInOptions` (lihat U3b).
+
+  State `busy` (pemilik: `SignOutButton`):
+
+  | # | Keadaan → kejadian | Hasil | Label dan test (`sign-out-button.test.tsx` kecuali disebut lain) |
+  |---|---|---|---|
+  | T1 | sibuk → berhasil | `replacePage("/")` sekali, tombol tetap sibuk; untuk `button` dan `nav` | **merah**; menggantikan assertion `replace`/`refresh` |
+  | T2 | sibuk → `{ error }` | toast "Gagal keluar. Coba lagi.", tombol aktif, `replacePage` tidak dipanggil | penjaga (sudah ada), M3 |
+  | T3 | sibuk → `signOut` melempar (jaringan putus) | sama dengan T2 | **merah** |
+  | T4 | berhasil | cache kosong, toast tertutup | penjaga (sudah ada), M1 dan M2 |
+  | T5 | berhasil, satu query masih berjalan, lalu query itu dijawab 401 | `onUnauthorized` tidak dipanggil | penjaga baru, M1. `makeQueryClient` asli dengan `onUnauthorized` mock; query dimulai dengan `prefetchQuery` (tidak melempar) dan ditahan `deferred`, ditolak dengan `ApiError` 401 **setelah** Keluar selesai, lalu promise `prefetchQuery` ditunggu sebelum assertion. `store` dan `queryClient` diberikan ke `renderWithProviders`, karena client bawaannya memakai `onUnauthorized` kosong (`test/render-with-providers.tsx:21`) |
+  | T6 | sibuk → halaman disembunyikan → tampil | tombol aktif | penjaga (sudah ada, 2 varian), M4 |
+  | T7 | `replacePage("/#x")` | hash berubah, `history.length` tetap | **merah** (modul belum ada); `lib/replace-page.test.ts`, M5 |
+
+  **U3-0. Investigasi browser (tanpa perubahan kode).** Build **production** dari HEAD, bukan `next dev`: temuan C3 ada di production, dan WebSocket HMR di dev bisa menghalangi bfcache.
+  1. Aturan 6: `git status`, port 3000/3100, proses node, `ListAgents`, CPU. Lalu `npm run build` dan `next start -p 3100` dengan `BETTER_AUTH_URL=http://localhost:3100` (pola `scripts/lighthouse.ts:43-50`; tanpa ini masuk ditolak 403). Setiap masuk demo **me-reset data demo di Neon dev**.
+  2. **DOM sebelum perbaikan:** buka `/login` → tombol demo → `/dashboard` → klik link Transaksi → Keluar; di 1440 terang lewat sidebar, di 390 terang lewat link Pengaturan lalu Keluar di sana; 1 run masing-masing. Pindah halaman hanya dengan **klik link**, bukan `open`: `open` memuat ulang dokumen, sehingga halaman tersembunyi sebelumnya sudah hilang sebelum Keluar. Dicatat: path, `performance.timeOrigin` sebelum dan sesudah, dan "Akun Demo" / `demo@kleingeld.app` dihitung terpisah di (i) teks elemen selain `<script>`, berikut apakah leluhurnya `display: none`, dan (ii) isi `<script>` (data RSC di dokumen). **Terbukti** bila di 2/2 run nama atau email ada di (i) dalam pohon tersembunyi dan `timeOrigin` sama. Bila tidak, berhenti dan lapor.
+  3. **Kontrol bfcache**, dengan pencatat `pageshow.persisted` (`--init-script`):
+     - **K1 (alatnya bisa):** `/login` → `location.href = "/"` → `history.back()`, 3 run. **Sah** bila `persisted` `true` di 3/3. Bila tidak, dicoba sekali lagi dengan `--headed` (3 run). Bila tetap tidak, bfcache tidak bisa diuji dengan alat ini: dicatat BELUM TERBUKTI, dan user diberi langkah cek manual di Chrome biasa. Kontrol ini perlu karena 21 Nov agent-browser memuat ulang halaman saat Back (`2026-11-21-busy-feedback.md:47`).
+     - **K2 (bentuk yang sama dengan Keluar):** `/login` → `history.pushState` ke `/login?k2=1` → `location.replace("/")` → `history.back()`, 3 run; hanya bila K1 sah. Dicatat, tanpa syarat lulus.
+     - Header `Cache-Control` `/login`, `/`, dan `/dashboard` (dengan sesi) dicatat, karena `no-store` bisa memengaruhi bfcache.
+  4. **Back sebelum perbaikan:** alur 1440 butir 2, lalu `history.back()`, 1 run. Dicatat path, `timeOrigin`, dan nama/email seperti butir 2. Keluar yang sekarang tetap di dokumen yang sama, jadi `pageshow` tidak diharapkan muncul; `persisted` tidak berlaku di sini. Ini pembanding, tanpa syarat lulus.
+  5. Browser ditutup, server dihentikan, hasil ditulis di plan. (Tanpa berhenti di sini: keputusan user 26 Des di atas.)
+
+  **Hasil U3-0 (26 Des, build production HEAD `202b695`; log `u30-*.txt` dan skrip `u3-flow.sh`, `u3-bfcache.sh`, `u3-state.js`, `u3-init.js` di scratchpad sesi `031714286804`).**
+
+  | Cek | Hasil |
+  |---|---|
+  | DOM setelah Keluar, 1440 (sidebar) | **terbukti:** path `/`, `timeOrigin` sama; nama dan email ada di `<aside>` dengan `display: none !important`; 0 di `<script>` |
+  | DOM setelah Keluar, 390 (Pengaturan) | **terbukti:** sama, dan dua kali: di `<aside>` dan di kartu halaman Pengaturan yang tersembunyi; 0 di `<script>` |
+  | K1 (`location.href`) | **sah** 3/3: `pageshow` `[false, true]`, `timeOrigin` sama, walau `/login` dikirim dengan `no-store` |
+  | K2 (`pushState` + `location.replace`) | 3/3 **tidak** dipulihkan: dokumen baru, tipe navigasi `back_forward`, `notRestoredReasons` "masked" |
+  | `Cache-Control` | `/`: `s-maxage=31536000`; `/login` dan `/dashboard` (dengan sesi): `private, no-cache, no-store, max-age=0, must-revalidate` |
+  | Back sebelum perbaikan, 1440 | `/login?next=%2Fdashboard` di dokumen yang sama; nama dan email masih ada di pohon tersembunyi |
+
+  Rate limit masuk demo adalah 5 kali per 60 detik (`lib/auth-demo-plugin.ts:44-49`), jadi cek browser yang masuk demo berurutan dan diberi jeda setiap 5 run.
+
+  **U3-1. Test, kode, cek browser, commit.**
+  1. Test T1, T3, T5, T7 ditulis dan dijalankan di kode sekarang: T1, T3, T7 merah, T5 hijau. `findBy`/`waitFor` di T3 diberi batas 1 s, supaya yang terbaca assertion-nya, bukan timeout test 5 s (pelajaran U2c-1). Merah T3 (dan M6) boleh juga memuat "TypeError: Failed to fetch": galat yang tidak tertangkap itu adalah bug-nya, dan jest-circus 30.5.2 mendengarkan `unhandledRejection` (`build/index.js:484-504`). Lalu kode ditulis dan semuanya hijau.
+  2. Cek mutasi (cadangan `m-*.bak` di root scratchpad, `cmp` setelah salin dan setelah pulih):
+
+     | Mutasi | Harus merah |
+     |---|---|
+     | M1 `queryClient.clear()` dihapus | T4 (cache), T5 |
+     | M2 `toast.dismiss()` dihapus | T4 (toast) |
+     | M3 `return` di jalur gagal dihapus | T2, T3 |
+     | M4 `useResetOnHide` dihapus | T6 ×2 |
+     | M5 `replace` → `assign` di `replacePage` | T7 |
+     | M6 `.catch` dihapus | T3 |
+
+  3. typecheck, eslint `--max-warnings=0`, dan prettier exit 0; full jest exit 0 tanpa `console.error`, browser tertutup. Timeout 20 s di test pertama file grafik sudah dikenal (U0, U2b, U2c-1): dicatat, lalu diulang dengan log baru. Kegagalan lain → berhenti.
+  4. Build production baru (setelah jest selesai), `next start` di 3100, lalu cek browser. Satu run gagal → berhenti, lapor, tanpa commit.
+
+     | Cek | Run | Lulus bila |
+     |---|---|---|
+     | DOM setelah Keluar | sidebar 1024/1440 × terang/gelap, Pengaturan 390 × terang/gelap = 6 | path `/`; `outerHTML` tanpa "Akun Demo" dan tanpa email; `timeOrigin` berubah; `history.length` sama dengan sebelum klik; tema tetap; `agent-browser errors` kosong |
+     | Back setelah Keluar | 1440 terang, 3 run (alur U3-0 butir 4) | path bukan halaman app; tanpa nama dan email; `persisted` dicatat. Bukti bahwa bfcache tidak memulihkan halaman app hanya bila K1 sah, dan hanya untuk Chromium; Firefox dan Safari tidak dicek |
+     | Jaringan putus (`agent-browser offline on`) | 1440 terang (sidebar), 390 gelap (Pengaturan) = 2 | path tetap; toast "Gagal keluar. Coba lagi."; tombol aktif. Setelah `offline off`, Keluar lagi memenuhi syarat baris pertama |
+     | axe | `/` setelah Keluar 1440 terang; Pengaturan 390 gelap dengan toast gagal = 2 | 0 pelanggaran |
+     | screenshot | `/` 1440 terang dan 390 gelap; toast gagal 390 gelap | dilihat |
+
+     Bila Back menampilkan data akun dari bfcache: berhenti. Kandidatnya memuat ulang halaman saat `pageshow` dengan `persisted`; user yang memutuskan.
+  5. **Tidak dicek di browser:** 401 dari refetch yang berjalan. `/` lokal tiba dalam hitungan milidetik dan agent-browser tidak bisa menundanya, jadi kondisinya tidak akan terjadi dan run hijau tidak membuktikan apa pun (pelajaran U2c-2). T5 yang menjaganya.
+  6. `git status` hanya memuat `sign-out-button.tsx`, `sign-out-button.test.tsx`, `lib/replace-page.ts`, `lib/replace-page.test.ts`, `AGENTS.md`, dan plan ini. Hasil dicatat, U3 dicentang, commit lewat `git commit -F`.
+
+  **Hasil U3-1 (26 Des; log `u31-*`, `m-*.json`, dan screenshot `u3-*.png` di scratchpad sesi `031714286804`).**
+  - Merah dulu: T7 (modul belum ada), T1 ×2 (`replacePage` 0 kali), T3 (toast tidak ada + "TypeError: Failed to fetch"); T5 hijau sejak awal. Mock router baru dihapus setelah kodenya berubah, supaya T1 dan T3 merah karena perilaku, bukan karena mock. Sesudah kode: 11/11.
+  - Cek mutasi M1–M6: setiap mutasi memerahkan tepat test di tabel, file pulih byte demi byte.
+  - typecheck, eslint, prettier exit 0. Full jest run 1 (`u31-jest-1.log`, tepat setelah build): 2 gagal, keduanya "Exceeded timeout of 20000 ms" di test pertama `category-breakdown` dan `monthly-trend` (bahan U6). Run 2 (`u31-jest-2.log`): exit 0, 129 suite, 1.384 test, 66 s, tanpa `console.error`.
+  - Browser, build production, penilai `u3-check.mjs` (menilai kedua log U3-0 **gagal** sebelum dipakai):
+
+    | Cek | Hasil |
+    |---|---|
+    | DOM setelah Keluar | 6/6: path `/`, dokumen baru, nama dan email 0 di teks, `<script>`, dan `outerHTML`; `history.length` dan tema tetap; tanpa galat |
+    | Back setelah Keluar | 3/3: `/login?next=%2Fdashboard` di dokumen baru (`back_forward`, `persisted` `false`), tanpa nama dan email. K1 sah, jadi berlaku sebagai bukti untuk Chromium |
+    | Jaringan putus | 2/2: tetap di halaman, toast tampil, tombol aktif; Keluar lagi setelah tersambung memenuhi semua syarat baris pertama |
+    | axe 4.12.1 | 0 pelanggaran di 2/2, 0 "incomplete"; di 390 toast masih tampil setelah axe selesai |
+    | screenshot | dilihat: `/` 1440 terang dan 390 gelap, toast gagal 1440 terang dan 390 gelap |
+  - Test, kode, dan mutasi U3b dikerjakan selama cek browser U3-1 berjalan (server memakai build yang sudah jadi). Saat commit ini dibuat, `git status` juga memuat empat file U3b; keempatnya tidak ikut di-commit.
+
+  **Cek plan 26 Des, HEAD `202b695`** (sebelum U3-0; perbaikan Q1–Q5 dijelaskan di Catatan perbaikan):
+
+  | # | Butir | Putusan |
+  |---|---|---|
+  | 1 | Status | OK: branch `test/unit-test-gaps`; 5 commit cocok dengan plan; hanya plan ini yang berubah. Port 3000/3100 kosong, 0 proses node, tidak ada Chrome headless, CPU 33%. `ListAgents`: 3 sesi lain, semuanya idle |
+  | 2 | Klaim ke kode | OK: setiap `file:baris` di Context dibuka lagi dan cocok (jsdom 26.1.0, query-core 5.105.0, better-fetch 1.3.3, better-auth 1.7.19, Next 16.4.6). Tiga klaim dijalankan ulang: `signOut` dengan jaringan putus melempar `TypeError`, jawaban 500 mengembalikan `{ error }`; jsdom `replace` 1→1 dan `assign` 1→2; query yang ditolak setelah `clear()` memberi 0 `onError`, tanpa `clear()` 1 (query terpasang maupun tidak) |
+  | 3 | Sampai yang dilihat pengguna | **diperbaiki (Q1, Q2):** nama/email di `<script>` tidak dibedakan dari yang ada di halaman tersembunyi, dan cara berpindah halaman belum ditentukan |
+  | 4 | Konsisten | OK: 6 run DOM = 2 lebar × 2 tema + 2; 4 file kode, `AGENTS.md`, dan plan cocok dengan tabel rancangan; scope `auth` ada di `commitlint.config.mjs` |
+  | 5 | Label test | **diperbaiki (Q3):** cara menunggu query di T5 dan alasan merah T3 ditulis. Label merah/penjaga dan pasangan mutasinya cocok |
+  | 6 | Aturan keputusan | **diperbaiki (Q4, Q5):** `persisted` diminta di alur yang tidak memicu `pageshow`, dan kontrol bfcache memakai bentuk navigasi yang berbeda dari Keluar. **BELUM TERBUKTI**, diukur di U3-0: isi DOM tersembunyi, bfcache di alat ini |
+  | 7 | Mandiri | OK: U3-0 tidak memakai skrip sesi lama; `agent-browser` 0.39.4 punya `--init-script`, `--headed`, `offline`, dan `errors`. Keputusan user bertanggal |
+  | 8 | Ukuran | OK: U3-0 tanpa commit; U3-1 satu commit, 4 file kode, satu area |
+  | 9 | Teks segar | **diperbaiki:** baris status |
+
+- [ ] **U3b. Tombol masuk saat jaringan putus** (putusan user 26 Des: langkah sendiri, sesudah U3; detail). Commit `fix(auth): say so when signing in fails without a connection`. Selesai bila: `DemoSignInButton` dan `SignInOptions` menampilkan toast gagal dan aktif lagi saat jaringan putus, dengan test merah lalu hijau dan cek mutasi.
+
+  | Klaim | Bukti | Putusan |
+  |---|---|---|
+  | Kedua tombol macet sibuk saat jaringan putus | `demo-sign-in-button.tsx:38` dan `sign-in-options.tsx:37`: `await` tanpa penangkap; client-nya melempar `TypeError` (Context U3) | terbukti (kode); dilihat di browser setelah perbaikan |
+  | Tidak ada pemanggilan `authClient` lain yang perlu diperbaiki | `grep "authClient\."` di `app`, `components`, `features`, `lib`: hanya tiga, yang ketiga `sign-out-button.tsx` (U3) | terbukti |
+  | Jawaban `{ error }` sudah ditangani di keduanya, jadi galat yang dilempar cukup diubah ke bentuk itu | `demo-sign-in-button.tsx:39-43`, `sign-in-options.tsx:43-48` | terbukti |
+
+  **Perubahan:** `.catch((error: unknown) => ({ error }))` di kedua pemanggilan, sama dengan Keluar. Tidak dijadikan helper: satu baris, tiga tempat. Teks toast tidak berubah.
+
+  | # | Keadaan → kejadian | Hasil | Label dan test |
+  |---|---|---|---|
+  | B1 | demo sibuk → `signIn.demo` melempar | toast "Gagal masuk ke akun demo. Coba lagi.", tombol aktif, tidak berpindah halaman | **merah**, `demo-sign-in-button.test.tsx`; mutasi N1 (`.catch` dihapus) |
+  | B2 | Google menunggu → `signIn.social` melempar | toast "Gagal masuk dengan Google. …", tombol Google **dan** GitHub aktif | **merah**, `sign-in-options.test.tsx`; mutasi N2 (`.catch` dihapus) |
+
+  **Verifikasi:** typecheck, eslint, prettier, full jest seperti U3-1 butir 3. Browser (build production, `/login`, `offline on`): demo dan Google di 1440 terang dan 390 gelap = 4 cek; lulus bila path tetap, toast benar, dan semua tombol aktif; setelah `offline off`, demo membuka `/dashboard`. Axe `/login` 390 gelap dengan toast: 0 pelanggaran. Satu gagal → berhenti, tanpa commit.
 - [ ] **U4. Daftar celah.** Selesai bila: setiap cabang yang belum tercakup di file berputusan "test" atau "U4" pada tabel di atas punya satu putusan (**test**, **bukan perilaku**, atau **e2e**), dan jenis setiap file "Server Component pembungkus" sudah dicek dari isinya. Detail: setelah U3. Bahan (usulan dari U2b, putusan user belum ada): di 390, hapus di halaman ubah setelah mencari kembali ke `/transactions` tanpa `q` (`edit-transaction-screen.tsx:62`), sehingga fokus jatuh ke `body` sebelum Urungkan.
 - [ ] **U5. Test celah**, satu commit per area. Selesai bila: setiap cabang berputusan "test" punya test dengan cek mutasi. Detail: setelah U4.
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
@@ -458,3 +597,10 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - **P6, (b) tanpa penundaan:** `use-create-transaction.ts` juga berubah, tetapi run (b) tidak menunda ringkasan, sehingga celahnya bisa tidak terlihat. Diperbaiki: `DELAY=1`, jumlah run tetap 4.
   - **P7, teks bertentangan:** "Selesai bila" U2 dan Verifikasi menulis "tidak pernah" di `body`, padahal jendela optimistik (b) dan 390 sudah diterima. Diperbaiki: fokus akhir, dengan pengecualiannya disebut.
 - **26 Des, U2c-2:** kelompok "(c) desktop tanpa penundaan" (10 run) tidak menambah bukti, karena ringkasan selalu selesai lebih dulu. Aturannya tidak mensyaratkan urutan itu, jadi 10/10 lulus tanpa pernah menguji celahnya. Ke depan, cek balapan memakai penundaan, atau syaratnya menyebut urutan yang harus terjadi. Selain itu, percobaan pertamaku mengubah skrip lewat `python` gagal (tidak jalan di mesin ini) dan galatnya kusembunyikan dengan `2>/dev/null`. Skripnya tetap utuh, dan perubahannya dibuat dengan `node` setelah kelompok pertama selesai.
+- **26 Des, rincian U3:** dua hal di bahan rincian lama dikoreksi setelah kodenya dibaca. (1) "Bisa diganti di test lewat `onUnauthorized`" cocok untuk `makeQueryClient`, tetapi pada tombol itu berarti prop khusus test; dipilih modul kecil yang di-mock, seperti `@/lib/auth-client`. (2) "Gagal → tetap di halaman + toast" dikira sudah dipenuhi kode sekarang. Itu hanya benar untuk jawaban error; saat jaringan putus galatnya dilempar dan tidak tertangkap.
+- **26 Des, Cek plan U3-0:** lima celah di rincian yang ditulis hari yang sama:
+  - **Q1, bukti yang tercampur:** `outerHTML` juga memuat `<script>` berisi data RSC, jadi nama yang ketemu di sana bisa "membuktikan" halaman tersembunyi padahal bukan. Diperbaiki: teks elemen dan isi `<script>` dihitung terpisah, dan leluhur tersembunyinya dicatat.
+  - **Q2, langkah kurang tegas:** cara berpindah halaman tidak ditulis; `open` akan memuat ulang dokumen dan mengubah hal yang diukur. Diperbaiki: hanya klik link, dan alur 390 disebut lengkap.
+  - **Q3, T5 dan T3:** "lalu ditunggu" tidak menyebut apa yang ditunggu, dan client bawaan `renderWithProviders` memakai `onUnauthorized` kosong, sehingga T5 bisa hijau tanpa menguji apa pun. Alasan merah T3 juga belum ditulis. Keduanya ditambahkan.
+  - **Q4, ukuran yang tidak akan muncul:** `persisted` diminta untuk Back sebelum perbaikan, padahal Keluar yang sekarang tetap di dokumen yang sama. Diganti `timeOrigin`.
+  - **Q5, kontrol tidak mirip kasusnya:** kontrol bfcache memakai `location.href`, sedangkan Keluar memakai `replace` dari dokumen yang punya entri riwayat lain. Ditambah K2 dan catatan `Cache-Control`; kesimpulannya dibatasi ke Chromium.

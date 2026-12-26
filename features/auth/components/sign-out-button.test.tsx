@@ -1,28 +1,22 @@
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useRouter } from "next/navigation";
 import { Activity } from "react";
+import { ApiError } from "@/lib/api/client";
 import { authClient } from "@/lib/auth-client";
+import { makeQueryClient } from "@/lib/query-client";
+import { replacePage } from "@/lib/replace-page";
+import { makeStore } from "@/lib/store/store";
 import { showToast } from "@/lib/store/toast-slice";
 import { renderWithProviders } from "@/test/render-with-providers";
 import { SignOutButton } from "./sign-out-button";
 
-jest.mock("next/navigation", () => ({ useRouter: jest.fn() }));
 jest.mock("@/lib/auth-client", () => ({
   authClient: { signOut: jest.fn() },
 }));
+jest.mock("@/lib/replace-page", () => ({ replacePage: jest.fn() }));
 
-const replace = jest.fn();
-const refresh = jest.fn();
 const signOut = jest.mocked(authClient.signOut);
 type Result = Awaited<ReturnType<typeof signOut>>;
-
-beforeEach(() => {
-  jest.mocked(useRouter).mockReturnValue({
-    replace,
-    refresh,
-  } as unknown as ReturnType<typeof useRouter>);
-});
 
 afterEach(() => jest.clearAllMocks());
 
@@ -32,15 +26,24 @@ function renderButton() {
 }
 
 describe("SignOutButton", () => {
-  it("signs out and goes back to the landing page", async () => {
-    signOut.mockResolvedValue({ data: {}, error: null } as unknown as Result);
+  // A full page load, not the router: Next keeps the pages it leaves in the
+  // DOM (<Activity>), with the name and email of the user who just left.
+  it.each(["button", "nav"] as const)(
+    "signs out and leaves for the landing page with a full page load (%s)",
+    async (appearance) => {
+      signOut.mockResolvedValue({ data: {}, error: null } as unknown as Result);
+      renderWithProviders(<SignOutButton appearance={appearance} />);
+      const button = screen.getByRole("button", { name: "Keluar" });
 
-    await userEvent.click(renderButton());
+      await userEvent.click(button);
 
-    expect(signOut).toHaveBeenCalled();
-    expect(replace).toHaveBeenCalledWith("/");
-    expect(refresh).toHaveBeenCalled();
-  });
+      expect(signOut).toHaveBeenCalledTimes(1);
+      expect(replacePage).toHaveBeenCalledTimes(1);
+      expect(replacePage).toHaveBeenCalledWith("/");
+      // Busy until the browser shows the next page.
+      expect(button).toBeDisabled();
+    },
+  );
 
   it("forgets the signed-in user's data, so the next user never sees it", async () => {
     signOut.mockResolvedValue({ data: {}, error: null } as unknown as Result);
@@ -83,16 +86,55 @@ describe("SignOutButton", () => {
 
     expect(await screen.findByText(/Gagal keluar/)).toBeInTheDocument();
     expect(button).toBeEnabled();
-    expect(replace).not.toHaveBeenCalled();
+    expect(replacePage).not.toHaveBeenCalled();
   });
 
-  it("can look like a sidebar item", async () => {
+  // Without a connection the auth client throws instead of answering with an
+  // error.
+  it("stays put and says so when the network is down", async () => {
+    signOut.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    const button = renderButton();
+    await userEvent.click(button);
+
+    expect(
+      await screen.findByText(/Gagal keluar/, undefined, { timeout: 1000 }),
+    ).toBeInTheDocument();
+    expect(button).toBeEnabled();
+    expect(replacePage).not.toHaveBeenCalled();
+  });
+
+  // The page being left still works until the next one arrives. A 401 for a
+  // request that was under way would send the browser to /login instead.
+  it("ignores the answer to a request that was under way", async () => {
     signOut.mockResolvedValue({ data: {}, error: null } as unknown as Result);
-    renderWithProviders(<SignOutButton appearance="nav" />);
+    const store = makeStore();
+    const onUnauthorized = jest.fn();
+    const queryClient = makeQueryClient({
+      dispatch: store.dispatch,
+      onUnauthorized,
+    });
+    let answer: (error: ApiError) => void = () => {};
+    const request = queryClient.prefetchQuery({
+      queryKey: ["transactions", "list"],
+      queryFn: () =>
+        new Promise<never>((_, reject) => {
+          answer = reject;
+        }),
+    });
+    renderWithProviders(<SignOutButton />, { store, queryClient });
 
     await userEvent.click(screen.getByRole("button", { name: "Keluar" }));
+    answer(
+      new ApiError({
+        status: 401,
+        code: "unauthorized",
+        message: "Belum masuk",
+      }),
+    );
+    await request;
 
-    expect(replace).toHaveBeenCalledWith("/");
+    expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
   // DESIGN.md › States: busy = disabled + spinner, also for the sidebar item.
