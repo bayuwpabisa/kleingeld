@@ -34,11 +34,14 @@ export function SignInOptions({
 
   async function signInWith(provider: SocialProviderId, label: string) {
     setPending(provider);
-    const result = await authClient.signIn.social({
-      provider,
-      callbackURL: next,
-      errorCallbackURL: "/login",
-    });
+    // Without a connection the client throws; that is a failure like any other.
+    const result = await authClient.signIn
+      .social({
+        provider,
+        callbackURL: next,
+        errorCallbackURL: "/login",
+      })
+      .catch((error: unknown) => ({ error }));
     // On success the browser is already leaving for the provider.
     if (result.error) {
       setPending(null);

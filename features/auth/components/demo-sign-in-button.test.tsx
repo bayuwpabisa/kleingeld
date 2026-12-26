@@ -49,6 +49,27 @@ describe("DemoSignInButton", () => {
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
+  // Without a connection the auth client throws instead of answering with an
+  // error.
+  it("says so and can be used again when the network is down", async () => {
+    demo.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderWithProviders(<DemoSignInButton />);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Masuk dengan akun demo" }),
+    );
+
+    expect(
+      await screen.findByText(/Gagal masuk ke akun demo/, undefined, {
+        timeout: 1000,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Masuk dengan akun demo" }),
+    ).toBeEnabled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("is ready again when its page comes back after signing in", async () => {
     demo.mockResolvedValue({ data: {}, error: null } as unknown as Result);
     const page = (mode: "visible" | "hidden") => (
