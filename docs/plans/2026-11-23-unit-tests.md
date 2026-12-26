@@ -1,6 +1,6 @@
 # Plan 23 Nov 2026 (dikerjakan mulai 21 Des): unit/component test, celah coverage, dua temuan C3
 
-Status 26 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. Berikutnya U4 (daftar celah): rinciannya belum ditulis.
+Status 26 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. Berikutnya U5a (perbaikan bug itu), rinciannya menunggu review.
 
 Format: klaim di Context memakai tabel dengan kolom bukti; hanya langkah berikutnya (dan langkah investigasi) ditulis detail; langkah lain dirinci setelah langkah sebelumnya selesai, lalu di-review bersama laporannya.
 
@@ -41,6 +41,8 @@ Full jest dengan coverage, `collectCoverageFrom` = `app`, `components`, `feature
 | Server Component pembungkus: `*-section.tsx`, `app/**/page.tsx`, `app/layout.tsx`, `app/(app)/layout.tsx` | server | pola file (dicek per file di U4) | 0 | Cypress |
 | `db/index.ts` | **kode app** (koneksi database) | diimpor route handler, mis. `app/api/bills/route.ts:1` | 0 | tetap dihitung; lihat U6 |
 | `app/dev/ui/*`, `db/seed.ts`, `db/load-env.ts`, `db/migrations/**` | bukan kode app | dev page dihapus sebelum v1.0; seed dan load-env hanya script | — | dikecualikan (U6) |
+
+Tabel ini keadaan 21 Des. Putusan akhir per baris, termasuk untuk file yang tidak disebut di sini, ada di Hasil U4.
 
 ### Dua temuan C3 rilis v0.3
 Production 20 Des, dipindah ke task ini atas keputusan user 21 Des (`docs/plans/2026-11-22-v0.3-release.md` › C3).
@@ -551,8 +553,125 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - Merah dulu: B1 dan B2, toast tidak ada + "TypeError: Failed to fetch". Sesudah kode: 18/18 di kedua file. N1 hanya memerahkan B1, N2 hanya B2; file pulih byte demi byte.
   - typecheck, eslint, prettier exit 0. Full jest (`u3b-jest-1.log`): exit 0, 129 suite, 1.386 test, 65 s, tanpa `console.error`.
   - Browser, build production, `offline on`: 4/4 (Google dan demo × 1440 terang, 390 gelap): tetap di `/login`, toast benar, ketiga tombol aktif. Setelah tersambung, demo membuka `/dashboard` di 2/2, tanpa galat. Axe 4.12.1 di 390 gelap: 0 pelanggaran, dengan toast masih tampil. Kedua screenshot dilihat.
-- [ ] **U4. Daftar celah.** Selesai bila: setiap cabang yang belum tercakup di file berputusan "test" atau "U4" pada tabel di atas punya satu putusan (**test**, **bukan perilaku**, atau **e2e**), dan jenis setiap file "Server Component pembungkus" sudah dicek dari isinya. Detail: setelah U3. Bahan (usulan dari U2b, putusan user belum ada): di 390, hapus di halaman ubah setelah mencari kembali ke `/transactions` tanpa `q` (`edit-transaction-screen.tsx:62`), sehingga fokus jatuh ke `body` sebelum Urungkan.
-- [ ] **U5. Test celah**, satu commit per area. Selesai bila: setiap cabang berputusan "test" punya test dengan cek mutasi. Detail: setelah U4.
+- [x] **U4. Daftar celah (detail; investigasi, tanpa perubahan kode).** Commit `docs: list the test gaps`. Selesai bila: setiap cabang, fungsi, dan statement yang belum tercakup di file kode app punya satu putusan (**test**, **bukan perilaku**, atau **e2e**), dan jenis setiap file "Server Component pembungkus" sudah dicek dari isinya.
+
+  **Cakupan diperluas dari tabel gap check:** bukan hanya file berputusan "test" atau "U4", tetapi setiap file kode app yang di bawah 100% di pengukuran baru. Tabel 21 Des hanya memuat sebagian file, dan U2–U3b mengubah kode sesudahnya.
+
+  1. **Ukur di HEAD:** satu full jest dengan coverage. Config pembungkus di scratchpad = config U0 (pola file yang sama) + reporter `json`, supaya setiap cabang punya nomor barisnya. `jest.config.mjs` tidak berubah. Suite dibagi dua shard yang jalan bersamaan, masing-masing 3 worker (total 6 = 50% dari 12 core, sama dengan batas di `jest.config.mjs`); hasil coverage kedua shard digabung dengan `istanbul-lib-coverage`. Run sah bila tidak ada test yang gagal dan jumlah suite kedua shard = jumlah file test; bila yang gagal hanya timeout 20 s di test pertama file grafik (U0, U2b, U2c-1, U3-1), shard itu diulang dengan log baru. Kegagalan lain → berhenti dan lapor.
+  2. **Daftar:** skrip membaca coverage gabungan dan mencetak setiap cabang, fungsi, dan statement dengan hitungan 0 beserta `file:baris`. Jumlahnya harus cocok dengan total laporan.
+  3. **Putusan**, setelah kode di setiap baris dibaca (bukan dari angkanya):
+     - **test:** ada masukan atau urutan kejadian yang bisa dicapai pengguna (atau pemanggil API) yang menjalankan cabang itu, dan hasilnya terlihat (teks, fokus, permintaan, status). Ditulis: kejadiannya, hasilnya, dan file test-nya.
+     - **bukan perilaku:** cabang yang tidak bisa dicapai atau tidak berefek (nilai default destrukturisasi, penjaga tipe, artefak alat). Ditulis: mengapa tidak bisa dicapai.
+     - **e2e:** hanya bisa dijalankan oleh server Next atau better-auth sungguhan. Ditulis: alur Cypress yang melewatinya.
+     - Ragu antara dua putusan → **test**.
+  4. **Jenis file** pembungkus dicek dari isinya (`"use client"`, `async`, import server), bukan dari namanya.
+  5. Hasil dan rincian U5 (dibagi per area, satu commit per area) ditulis di plan, lalu commit. Berhenti sebelum U5.
+
+  **Hasil U4 (26 Des, HEAD `35279ba`, tanpa perubahan kode; skrip dan log di scratchpad sesi `268324517143`).** Rincian ditulis dan dijalankan di giliran yang sama, tanpa giliran Cek plan tersendiri (keputusan user 26 Des: satu langkah utama per giliran).
+  - Pemeriksaan awal: tree bersih; port 3000/3100 kosong; 0 proses node; CPU 47%; `ListAgents`: 4 sesi lain, semuanya idle.
+  - Run (`u4-run1-1.log`, `u4-run1-2.log`): kedua shard exit 0, 65 + 64 = 129 suite = 129 file test, 1.386 test, 0 `console.error`, 100 s. Peta coverage kedua shard sama di semua file, jadi penggabungannya sah.
+  - Total: statements 90,63% (4.114/4.539), branches 89,55% (1.817/2.029), functions 92,3% (1.032/1.118), lines 91,12% (3.695/4.055).
+  - Setiap celah diberi putusan di `u4-verdicts.mjs`. Skrip itu gagal bila ada celah tanpa putusan atau aturan yang tidak terpakai; hasilnya 0 dan 0, dan jumlahnya cocok dengan laporan (425 S, 212 B, 86 F di 102 file):
+
+    | Putusan | Statements | Branches | Functions | File |
+    |---|---|---|---|---|
+    | **test** (U5) | 61 | 77 | 29 | 39 |
+    | **bukan perilaku** | 44 | 103 | 10 | 49 |
+    | **e2e** (24 Nov) | 272 | 29 | 34 | 34 |
+    | bukan kode app (dikecualikan, U6) | 48 | 3 | 13 | 6 |
+
+    Satu file bisa punya lebih dari satu putusan, jadi kolom File berjumlah lebih dari 102.
+
+  **Temuan bug (terbukti di jsdom, belum dicek di browser):** membayar **angsuran terakhir yang terlambat** menjatuhkan fokus ke `<body>`. Setelah dibayar, cicilan itu lunas (`next` null) dan bulan ini di luar jadwalnya (`thisMonth` null). Karena itu ia tidak ada di "Belum dibayar" maupun "Sudah dibayar", dan `focusAfterPayment` (`bills.tsx:68-75`) mengembalikan null, padahal namanya masih tampil di "Cicilan". Bukti: test sementara dengan status dari `billSchedule` asli (angsuran 12/12 jatuh Oktober, dibayar 29 Nov): `document.activeElement` = `<body>`, sementara tombol "Ubah tagihan Cicilan laptop" ada 1. Fixture test yang ada tidak pernah memuat keadaan ini. Perbaikannya U5a.
+
+  **Putusan "test"** (baris → kejadian → hasil yang diperiksa):
+
+  | Area | Baris | Kejadian → hasil |
+  |---|---|---|
+  | bersama | `pagination.tsx:62` | "Halaman sebelumnya" → `onPageChange(page - 1)` |
+  | | `toast.tsx:144` | F8 → Tab ke Tutup → Escape: fokus kembali ke tempat **sebelum** toast, bukan ke tombol di dalam toast |
+  | | `theme.ts:24` | localStorage diblokir → tema "system", tanpa galat |
+  | | `theme-provider.tsx:36`, `use-media-query.ts:28` | HTML server: pilihan "Sistem"; `useMediaQuery` null (`renderToString`; yang pertama sudah dicoba dan jalan) |
+  | auth | `sign-in-options-from-url.tsx` | `?next=` aman diteruskan, `?next=//situs-lain` tidak; `?error=` → pesan gagal; tanpa parameter → tanpa pesan |
+  | transaksi, logika | `periods.ts:100-101` | hanya Sampai → "sampai 15 Nov 2026" di dalam kalimat |
+  | | `cache.ts:28`, `:48-49`, `:56` | cari dengan catatan null; urutan seri diputus `createdAt`, lalu id. Nama test `cache.test.ts:80` menyebut "then id", tapi tidak ada data yang seri sampai id |
+  | | `optimistic.ts:55`, `:149-150` | menyimpan saat daftar belum termuat; penolakan 4xx tanpa galat field → toast memuat alasannya |
+  | | `use-update-transaction.ts:63`, `use-delete-transaction.ts:88` | "Coba lagi" setelah ubah gagal; hapus transaksi yang tidak ada di cache → toast tanpa Urungkan |
+  | transaksi, komponen | `transaction-dialogs.tsx:40-41`, `:56`, `delete-transaction-dialog.tsx:36-37`, `edit-transaction-screen.tsx:56` | Tutup dan Batal → dialog tertutup, tidak ada permintaan tulis |
+  | | `transaction-dialogs.tsx:109-128`, `edit-transaction-screen.tsx:87-91`, `transaction-form-loader.tsx:28-32` | transaksi atau kategori memuat → kerangka; gagal → pesan, "Coba lagi" memuatnya |
+  | | `transaction-list.tsx:84`, `:188` | HTML server: kerangka; daftar HP gagal → "Coba lagi" |
+  | | `transaction-toolbar.tsx:120`, `:137-141`, `:156`, `:196`, `:318`, `:326` | pilih dan kosongkan kategori; urutkan; kembali ke "Semua"; Enter tanpa perubahan tidak mengirim apa pun (kalau dikirim, halaman 3 kembali ke 1); rentang yang satu sisinya kosong |
+  | tagihan | `bills.tsx:71-74`, `use-focus-after-payment.ts:35`, `:49-50` | **U5a** (bug di atas) dan tagihan yang hilang dari daftar → `#konten` |
+  | | `bill-overview.ts:40-41`, `bill-schedule.ts:188-189` | jatuh tempo sama, atau sama-sama lunas → urut nama |
+  | | `bill-dialogs.tsx:43-44`, `:157-158`, `pay-bill-dialog.tsx:71-72` | Tutup → dialog tertutup, tanpa permintaan |
+  | | `bill-form.tsx:134`, `:198-199`, `pay-bill-dialog.tsx:131-141` | tagihan sudah dihapus di tab lain (404) → pesan di atas tombol; nominal dikosongkan → "Isi nominal"; galat field dari server → di bawah field, dengan fokus |
+  | | `use-delete-bill.ts:29` | Urungkan gagal karena jaringan → "Coba lagi" mengirim snapshot yang sama |
+  | | `bills-repo.ts:311`, `schemas/bill.ts:45`, `:135` | snapshot urut bulan terlama; API: jumlah angsuran bukan angka, body bukan objek → pesannya |
+  | budget | `budget-dialogs.tsx:34-35`, `:157-158` | Tutup → dialog tertutup, tanpa permintaan |
+  | | `budget-dialogs.tsx:76-80`, `budget-form.tsx:288`, `:306` | pemakaian memuat, gagal, atau kategori tanpa pengeluaran → kerangka, "gagal dimuat", Rp0 |
+  | | `budget-dialogs.tsx:97-98` | hanya budget yang gagal dimuat → "Coba lagi" meminta budget saja |
+  | | `budget-form.tsx:127`, `use-create-budget.ts:29` | 404 → pesan di atas tombol; Urungkan gagal → "Coba lagi" |
+  | kategori | `category-form.tsx:67-68`, `:159`, `delete-category-dialog.tsx:36-37` | Tutup; penolakan tanpa galat field → pesan di atas tombol |
+  | | `delete-category-dialog.tsx:63-66`, `:203`, `category-settings.tsx:155` | 404 → pesan, tanpa memuat ulang pemakaian; "Buatan sendiri"; tipe tanpa kategori → "Belum ada kategori …" |
+  | dashboard | `monthly-trend-chart.tsx:169-173`, `category-breakdown-chart.tsx:144-148` | panah keyboard → tooltip `role="status"` dengan angka yang benar. Sudah dicoba: jalan di jsdom dengan ukuran tiruan dari `chart-tab-order.test.tsx` |
+  | | `month-summary.tsx:54`, `monthly-trend.tsx:130`, `category-breakdown.tsx:133`, `recent-transactions.tsx:126` | kerangka Suspense berjudul sama dengan kartunya dan `aria-busy` (pola `bills.test.tsx:289`) |
+
+  **Putusan "bukan perilaku"**, menurut sebabnya:
+  - **Default destrukturisasi** `year = 0`, `month = 1` dari `split("-")`: masukannya selalu tanggal atau bulan yang sudah divalidasi (`periods.ts`, `date.ts`, `bill-schedule.ts:56-57`, `dashboard-queries.ts:24`, `schemas/transaction.ts:146-147`).
+  - **`Dialog.onOpenChange` hanya dipanggil dengan `false`** (`dialog.tsx`: `handleClose`, `handleClick`, Tutup), jadi cabang `if (!open)` yang lain tidak ada (9 dialog).
+  - **Penjaga tipe** untuk nilai yang sudah dijamin: `?? ""`, `?? 0`, `if (!row)`, "could not be read back", tombol yang `disabled` saat target null, `if (first)` setelah validasi gagal, `if (context)`, provider yang tidak dipasang.
+  - **Artefak SWC:** `export const X = …` tercatat dua statement, nilainya dan getter ekspornya; getter 0 bila tidak ada file termuat yang membacanya. Bukti: `rank-categories.ts:4`, nilai 3×, getter 0×. Sama untuk `session.ts:12`, `hooks.ts:8`, `theme.ts:66`, `schemas/bill.ts:176`, `schemas/transaction.ts:17-18`.
+  - **`db/schema.ts`** `.references(() => …)`: tidak dipanggil saat app berjalan; hasilnya (foreign key) ada di migrasi yang dipakai PGlite.
+  - **`bills-repo.ts:467`**: baris tagihan dikunci `for update`, jadi dua pembayaran tidak bisa sampai ke sana bersamaan.
+  - **`monthly-trend-chart.tsx:139`**: `chart-tab-order.test.tsx` merender pemasukan 0 dan baris ini tidak tercapai; label "0" memang tidak tampil (dicek di probe).
+  - **Catatan, bukan nol risiko:** `budgets-repo.ts:143` bisa tercapai bila budget dihapus tepat di antara `update` dan baca ulang, karena `updateBudget` tidak memakai transaksi database. Jawabannya lalu 500, bukan 404. Tidak bisa dibuat pasti di test, dan tidak diperbaiki di task ini.
+
+  **Putusan "e2e"** (bahan Cypress, 24 Nov):
+
+  | Alur | Yang dilewati |
+  |---|---|
+  | Masuk demo → lima halaman → Pengaturan | `lib/auth.ts`, `auth-demo-plugin.ts`, `auth-client.ts`, `auth-demo-client.ts`, `api/auth/[...all]`, `seed-demo-user.ts:20`, `db/index.ts`, semua `page.tsx`, `layout.tsx`, dan `*-section.tsx`, `UserCard` (nama, email, lencana "Demo"), `PageHeader`, `BackLink`, `MobileHeader`, `providers.tsx:36-38` |
+  | Buka `/login` saat sudah masuk | `RedirectIfSignedIn` → `/dashboard` |
+  | Hapus cookie sesi, lalu ubah filter | `query-client.ts:21-24`, `:39` → `/login?next=` dengan alamat asal (`location.assign` tidak bisa di-mock di jsdom, Context U3) |
+  | Dua permintaan API bersamaan | `categories-repo.ts:146` (dua `POST` nama sama → satu 201, satu 409), `:164-165` dan `:237-238` (dua `DELETE` → satu 200, satu 404). PGlite hanya punya satu koneksi, jadi balapan ini tidak bisa diuji di Jest |
+
+  **Jenis file pembungkus, dari isinya:** 10 `page.tsx`/`layout.tsx` tanpa `"use client"` dan tanpa `async` (Server Component sinkron); 9 `*-section.tsx`, `UserCard`, dan `RedirectIfSignedIn` `async` tanpa `"use client"`, dan kesembilan section memanggil `await requireUser()`; `BackLink`, `MobileHeader`, `PageHeader` tanpa `"use client"`; `sign-in-options-from-url.tsx` `"use client"`. Tabel 21 Des cocok.
+
+  **Bahan untuk U6:** `db/testing/test-db.ts` hanya dipakai test, jadi ikut dikecualikan bersama `app/dev/ui/*`, `db/seed.ts`, dan `db/load-env.ts`.
+
+  **Belum diputuskan (dari U2b):** di 390, hapus di halaman ubah setelah mencari kembali ke `/transactions` tanpa `q` (`edit-transaction-screen.tsx:62`), sehingga pencariannya hilang dan fokus jatuh ke `body` sebelum Urungkan. Ini mengubah perilaku, bukan celah test, jadi tidak masuk U5. Usul: langkah sendiri setelah U5, bila user mau.
+- [ ] **U5. Test celah**, satu commit per area (U5a detail; lainnya dirinci setelah U5a). Selesai bila: setiap baris berputusan "test" di Hasil U4 punya test dengan cek mutasi, dan pengukuran ulang dengan `u4-verdicts.mjs` tidak menyisakan celah berputusan "test".
+
+  | Bagian | Isi (tabel Hasil U4) | Commit |
+  |---|---|---|
+  | **U5a** | **perbaikan bug** fokus setelah angsuran terakhir yang terlambat | `fix(bills): keep the focus when the last installment is paid late` |
+  | U5b | bersama: pagination, toast, tema, `useMediaQuery` | `test(ui): …` |
+  | U5c | auth: `SignInOptionsFromUrl` | `test(auth): …` |
+  | U5d | transaksi, logika dan hook | `test(transactions): …` |
+  | U5e | transaksi, komponen. `transaction-list.tsx:84` butuh `getServerSnapshot` di `test/url-navigation.ts` (dicoba: "Missing getServerSnapshot") | `test(transactions): …` |
+  | U5f | tagihan, selain U5a | `test(bills): …` |
+  | U5g | budget | `test(budgets): …` |
+  | U5h | kategori | `test(categories): …` |
+  | U5i | dashboard: tooltip dan kerangka | `test(dashboard): …` |
+
+  **U5a (menunggu putusan user: diperbaiki di task ini atau tidak).** Selesai bila: setelah angsuran terakhir yang terlambat dibayar, fokus ada di nama tagihannya di "Cicilan"; P1 dan P3 merah lalu hijau, dan cek mutasi sesuai; full jest hijau; cek browser lulus.
+
+  | Bagian | File | Perubahan |
+  |---|---|---|
+  | Target | `features/bills/components/bills.tsx` › `focusAfterPayment` | sesudah "Sudah dibayar": bila tagihan ada di `installments`, kembalikan id tombol namanya di "Cicilan" (id baru `lunas-{id}`, lewat `buttonId` pada `BillName` di `InstallmentCard`) |
+  | Cadangan | `use-focus-after-payment.ts` › `moveFocus` | target tidak ada → `#konten`, sama dengan `findFocusAgain`; komentar "null: leave the focus" ikut diperbarui |
+  | Tidak berubah | urutan target yang ada, target di dashboard (judul kartu), alur Urungkan | — |
+
+  | # | Keadaan → kejadian | Hasil | Label dan test (`pay-bill-dialog.test.tsx`) |
+  |---|---|---|---|
+  | P1 | angsuran terakhir, terlambat → dibayar | fokus di "Ubah tagihan …" di bagian Cicilan | **merah**; mutasi: cabang `installments` dihapus |
+  | P2 | P1 → Urungkan | fokus tetap di nama itu, karena kartunya ada di kedua keadaan | penjaga; mutasi: penjaga `body` di `findFocusAgain` dimatikan |
+  | P3 | tagihan dihapus di tab lain, sehingga hilang dari daftar setelah dibayar | fokus di `#konten` | **merah**; mutasi: cadangan dihapus |
+  | P4 | bulan ini dibayar; masih ada bulan terlambat; daftar gagal dimuat; dashboard | seperti sekarang | penjaga yang sudah ada (`:551`, `:585`, `:617`, `bill-overview.test.tsx`) |
+
+  Fixture P1 memakai status dari `billSchedule` asli, bukan ditulis tangan, supaya `next` dan `thisMonth` null berasal dari aturan yang sebenarnya.
+
+  **Cek browser U5a:** masuk demo; hapus transaksi "Cicilan laptop" Desember lalu November; ubah total angsurannya menjadi 7; bayar November (angsuran 7/7). Langkah data ini dibaca dari kode seed 26 Des (Desember = angsuran 8/12) dan **BELUM TERBUKTI** di browser; dicoba sekali sebelum run dihitung. 390/1024/1440 × terang/gelap, 1 run = 6, masing-masing mulai dari masuk demo (paling banyak 5 kali per 60 detik). Lulus bila 6/6: fokus akhir di nama tagihan di "Cicilan", `:focus-visible`, dan tidak ada baris log `body` setelah dialog tertutup; axe `/bills` 0 pelanggaran di 390 gelap dan 1440 terang; screenshot dilihat. Satu gagal → berhenti, tanpa commit.
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
   - hasil U0: timeout bukan karena coverage, tapi run pertama mencapai 19–21 s dengan batas 20 s. Yang perlu diputuskan bersama user: apakah dugaan "cache dingin" dibuktikan dulu (mis. dua run berturut-turut setelah cache Jest dibersihkan), dan bagaimana CI, yang selalu dingin, diperlakukan;
   - pilihan provider (`v8` vs babel diukur, dan angka batas diukur dengan provider yang dipilih);
@@ -610,3 +729,4 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - **Q4, ukuran yang tidak akan muncul:** `persisted` diminta untuk Back sebelum perbaikan, padahal Keluar yang sekarang tetap di dokumen yang sama. Diganti `timeOrigin`.
   - **Q5, kontrol tidak mirip kasusnya:** kontrol bfcache memakai `location.href`, sedangkan Keluar memakai `replace` dari dokumen yang punya entri riwayat lain. Ditambah K2 dan catatan `Cache-Control`; kesimpulannya dibatasi ke Chromium.
 - **26 Des, eksekusi U3 dan U3b:** (1) versi pertama `sign-in-options.tsx` memakai `const { error }`, yang menutupi prop `error` komponen itu; dikembalikan ke `result`, lalu test dan N2 diulang. (2) Log tiga run browser kubaca saat run-nya masih berjalan, sehingga penilai menulis "FAIL"; setelah run selesai, ketiganya dinilai ulang dan lulus. Ke depan, penilai dijalankan setelah baris `errors:` ada di log. (3) Test dan mutasi U3b berjalan bersamaan dengan cek browser U3-1 dan memperlambat satu run (390 terang). Hasilnya tidak terpengaruh karena yang dicek bukan waktu, tetapi ini melanggar aturan satu pekerjaan berat dalam satu waktu.
+- **26 Des, U4:** (1) Tabel gap check 21 Des hanya memuat sebagian file di bawah 100%; langkah lama "file berputusan test atau U4" akan melewatkan antara lain `bills.tsx`, tempat bug fokus itu. Cakupan diperluas ke semua file sebelum mengukur. (2) Perintah pertamaku macet 2 menit karena `cat > /tmp/x` tanpa masukan menunggu stdin; dihentikan, tidak ada file yang tertulis, dan run jest di giliran yang sama gagal karena config-nya belum ada. (3) Tiga putusan semula kukira "e2e" (tooltip grafik, HTML server untuk tema dan daftar). Setelah dicoba dengan test sementara, ketiganya bisa diuji di Jest, jadi putusannya "test". Semua test sementara dihapus (`git status` hanya memuat plan ini).
