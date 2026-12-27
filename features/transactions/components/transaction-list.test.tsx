@@ -2,7 +2,9 @@ import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
+import { renderToString } from "react-dom/server";
 
+import { Providers } from "@/app/providers";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import { shortDate, todayInJakarta } from "@/lib/date";
 import type { CategoryDto } from "@/schemas/category";
@@ -139,6 +141,27 @@ const table = () => screen.findByRole("table", { name: "Daftar transaksi" });
 afterEach(() => {
   fetchApi.mockReset();
   act(() => onlineManager.setOnline(true));
+});
+
+describe("TransactionList in the server's HTML", () => {
+  // The server does not know the width: a table or a day list sent to the
+  // wrong screen would be replaced once the page runs.
+  it("shows the skeleton without choosing the desktop or the phone list", () => {
+    setUrl("/transactions");
+    const html = document.createElement("div");
+    html.innerHTML = renderToString(
+      <Providers>
+        <TransactionList />
+      </Providers>,
+    );
+
+    expect(within(html).getByText("Memuat transaksi…")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(within(html).queryByTestId("transaction-list")).toBeNull();
+    expect(fetchApi).not.toHaveBeenCalled();
+  });
 });
 
 describe("TransactionList on desktop", () => {
@@ -613,6 +636,34 @@ describe("TransactionList on phones", () => {
         screen.queryByRole("button", { name: "Muat lebih banyak" }),
       ).toBeNull(),
     );
+  });
+
+  it("shows an error with a way to try again", async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    respond(async () => {
+      if (fail) {
+        fail = false;
+        throw new ApiError({ status: 500, code: "unknown", message: "x" });
+      }
+      return page;
+    });
+    setup();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Transaksi gagal dimuat. Periksa koneksi lalu coba lagi.",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Coba lagi" }));
+
+    expect(
+      await screen.findByRole(
+        "link",
+        { name: /Makan siang/ },
+        { timeout: 1000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("has no axe violations", async () => {

@@ -907,7 +907,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   |---|---|---|
   | **U5e-1** (selesai) | Tutup dan Batal → dialog tertutup, tanpa permintaan tulis | `test(transactions): close the dialogs without writing` |
   | **U5e-2** (selesai) | kerangka dan galat saat transaksi atau kategori dimuat | `test(transactions): cover loading and retrying the form` |
-  | U5e-3 | `transaction-list.tsx:84`, `:188` (HTML server butuh `getServerSnapshot` di `test/url-navigation.ts`) | `test(transactions): cover the server's list and the phone retry` |
+  | **U5e-3** (selesai) | `transaction-list.tsx:84`, `:188` (HTML server butuh `getServerSnapshot` di `test/url-navigation.ts`) | `test(transactions): cover the server's list and the phone retry` |
   | U5e-4 | toolbar (`transaction-toolbar.tsx`, enam lokasi) | `test(transactions): cover the toolbar's remaining choices` |
 
   **U5e-1 (hanya test, tanpa perubahan kode).** Selesai bila: E1–E4 punya test, setiap test merah di bawah mutasinya, dan full jest hijau.
@@ -1019,6 +1019,8 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | 7 | Mandiri | OK |
   | 8 | Ukuran | OK: U5e-3 = 1 file test + 1 helper; U5e-4 = 1 file test. **BELUM TERBUKTI:** `renderToString` daftar lolos dengan `getServerSnapshot` |
   | 9 | Teks segar | OK |
+
+  **Hasil U5e-3 (27 Des; log `mut-u5e3/`, `u5e3-jest.log`).** Hijau sejak awal: `transaction-list.test.tsx` 34/34; `renderToString` daftar lolos dengan `getServerSnapshot`, jadi hal BELUM TERBUKTI itu terbukti. Mutasi: G1 → hanya test HTML server yang merah (`data-testid="transaction-list"` ditemukan); G2 → hanya "shows an error with a way to try again" bagian HP yang merah (baris tidak muncul dalam 1 s). eslint, prettier, typecheck exit 0. Full jest (satu run): exit 0, 131 suite, 1.417 test (1.415 + 2), 71 s, 0 `console.error`.
 
   **Catatan untuk U5d-2 (X5):** digantikan oleh "X5, usul putusan" di rincian U5d-2 di atas (27 Des: perilaku TanStack dibaca di `queryClient.ts:311-313`, dan pembuat kuncinya dicek).
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
