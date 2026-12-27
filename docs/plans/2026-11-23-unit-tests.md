@@ -598,7 +598,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | | `optimistic.ts:149-150` (`:55` dipindah ke "bukan perilaku" di U5d-2, 27 Des) | penolakan 4xx tanpa galat field → toast memuat alasannya |
   | | `use-update-transaction.ts:63`, `use-delete-transaction.ts:88` | "Coba lagi" setelah ubah gagal; hapus transaksi yang tidak ada di cache → toast tanpa Urungkan |
   | transaksi, komponen | `transaction-dialogs.tsx:40-41`, `:56`, `delete-transaction-dialog.tsx:36-37`, `edit-transaction-screen.tsx:56` | Tutup dan Batal → dialog tertutup, tidak ada permintaan tulis |
-  | | `transaction-dialogs.tsx:109-128`, `edit-transaction-screen.tsx:87-91`, `transaction-form-loader.tsx:28-32` | transaksi atau kategori memuat → kerangka; gagal → pesan, "Coba lagi" memuatnya |
+  | | `transaction-dialogs.tsx:119-128`, `edit-transaction-screen.tsx:87-91`, `transaction-form-loader.tsx:28-32` | transaksi atau kategori memuat → kerangka; gagal → pesan, "Coba lagi" memuatnya |
   | | `transaction-list.tsx:84`, `:188` | HTML server: kerangka; daftar HP gagal → "Coba lagi" |
   | | `transaction-toolbar.tsx:120`, `:137-141`, `:156`, `:196`, `:318`, `:326` | pilih dan kosongkan kategori; urutkan; kembali ke "Semua"; Enter tanpa perubahan tidak mengirim apa pun (kalau dikirim, halaman 3 kembali ke 1); rentang yang satu sisinya kosong |
   | tagihan | `bills.tsx:71-74`, `use-focus-after-payment.ts:35`, `:49-50` | **U5a** (bug di atas) dan tagihan yang hilang dari daftar → `#konten` |
@@ -906,9 +906,9 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | Bagian | Isi (baris Hasil U4) | Commit |
   |---|---|---|
   | **U5e-1** (selesai) | Tutup dan Batal → dialog tertutup, tanpa permintaan tulis | `test(transactions): close the dialogs without writing` |
-  | U5e-2 | kerangka dan galat saat transaksi atau kategori dimuat. (detail di bawah) | `test(transactions): …` |
-  | U5e-3 | `transaction-list.tsx:84`, `:188` (HTML server butuh `getServerSnapshot` di `test/url-navigation.ts`). Detail: setelah U5e-2 | `test(transactions): …` |
-  | U5e-4 | toolbar (`transaction-toolbar.tsx`, enam lokasi). Detail: setelah U5e-3 | `test(transactions): …` |
+  | **U5e-2** (selesai) | kerangka dan galat saat transaksi atau kategori dimuat | `test(transactions): cover loading and retrying the form` |
+  | U5e-3 | `transaction-list.tsx:84`, `:188` (HTML server butuh `getServerSnapshot` di `test/url-navigation.ts`) | `test(transactions): cover the server's list and the phone retry` |
+  | U5e-4 | toolbar (`transaction-toolbar.tsx`, enam lokasi) | `test(transactions): cover the toolbar's remaining choices` |
 
   **U5e-1 (hanya test, tanpa perubahan kode).** Selesai bila: E1–E4 punya test, setiap test merah di bawah mutasinya, dan full jest hijau.
 
@@ -965,6 +965,60 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | F4 | `transaction-form-loader.tsx:28-35` → `transaction-dialogs.test.tsx` (belum ada file test loader) | `GET /api/categories` gagal → "Kategori gagal dimuat. Periksa koneksi lalu coba lagi." → Coba lagi → formulir | `onRetry` → `() => {}` |
 
   Coba lagi = tombol `ErrorState` (`components/ui/error-state.tsx:34-35`). Penantian hasil Coba lagi memakai `{ timeout: 1000 }` (pola Z2). F1 menahan `GET` dengan `deferred` dan **melepasnya di akhir test** (lalu menunggu formulir), supaya tidak ada pembaruan setelah test selesai. **BELUM TERBUKTI:** baris mana di `transaction-dialogs.tsx:109-128` yang belum tercapai (Hasil U4 menyebut seluruh rentang, padahal test "edits a row from its Ubah button" tampaknya melewati `:109-117`); dicek dengan coverage satu file di Cek plan U5e-2. Bila `:109-117` sudah tercapai, F1–F2 tetap, dan Hasil U4 dikoreksi.
+
+  **Keputusan user 27 Des ("selesaikan u5 di plan 23 nov"):** U5e-2 sampai U5i dan pengukuran ulang dijalankan dalam satu giliran, tanpa berhenti di antara bagian; berhenti sebelum U6. Setiap bagian tetap punya Cek plan, cek mutasi, full jest, dan commit sendiri.
+
+  **Cara mutasi mulai U5e-2 (mengganti "dibuat dan dipulihkan dengan Edit").** Mutasi dipasang di memori: transformer Jest milik Next dibungkus, dan pembungkusnya mengganti satu potongan teks di satu file saat file itu dimuat. File di working tree tidak pernah berubah, jadi beberapa mutasi bisa jalan bersamaan (4 proses). Run gagal bila potongan itu tidak ditemukan **tepat satu kali**. Setiap mutasi menjalankan seluruh file test-nya, didahului kontrol tanpa mutasi yang harus hijau. Skrip: `mutate.mjs`, `mut.config.mjs`, `mut-transformer.cjs`, dan daftar mutasi `m-u5*.mjs` di `C:/Users/BayuWP/AppData/Local/Temp/claude/s/087486063764/scratchpad/`; log per mutasi di `mut-<label>/`. Lulus bila hanya test barunya yang merah, sebagai assertion (bukan "Exceeded timeout").
+
+  **Cek plan 27 Des, HEAD `c17c791`** (U5e-2). Nomor B dijelaskan di Catatan perbaikan:
+
+  | # | Butir | Putusan |
+  |---|---|---|
+  | 1 | Status | OK: branch `test/unit-test-gaps`, tree bersih, HEAD `c17c791` = commit U5e-1; port 3000/3100 kosong; CPU 23%; `ListAgents`: 2 sesi Kleingeld lain, idle; 2 proses node proyek lain, tidak disentuh |
+  | 2 | Klaim ke kode sekarang | OK: `transaction-dialogs.tsx:119-126`, `:128`, `edit-transaction-screen.tsx:87-94`, `transaction-form-loader.tsx:28-35`, `:43-45`, `error-state.tsx:34-36` cocok. **Diperbaiki (B1):** rentang di Hasil U4 terlalu lebar |
+  | 3 | Sampai yang dilihat pengguna | OK: teks status dan `role="alert"` di dialog, lalu formulir berisi nominal |
+  | 4 | Konsisten | OK: tiga file di baris kedua komponen transaksi = F1–F4 |
+  | 5 | Test berlabel | OK: penjaga dengan mutasi. F1 melepas `GET`-nya di akhir test |
+  | 6 | Aturan keputusan | OK: cara mutasi di atas; aturan full jest U5b |
+  | 7 | Mandiri | **diperbaiki (B2):** cara membuka dialog tanpa cache belum ditulis: `TransactionDialogs` dirender sendiri, lalu `editorOpened` di-dispatch |
+  | 8 | Ukuran | OK: 2 file test, 0 file kode, satu commit |
+  | 9 | Teks segar | **diperbaiki:** tabel U5e |
+
+  **Hasil U5e-2 (27 Des; log `mut-u5e2/`, `u5e2-jest.log`).** Hijau sejak awal: `transaction-dialogs.test.tsx` 22/22, `transaction-screens.test.tsx` 13/13. Mutasi F1–F4: masing-masing hanya memerahkan test barunya, sebagai assertion (F1 `role="status"` tidak ada; F2–F4 kolom Nominal tidak muncul dalam 1 s). eslint, prettier, typecheck exit 0. Full jest (satu run): exit 0, 131 suite, 1.415 test (1.411 + 4), 63 s, 0 `console.error`.
+
+  **U5e-3 (hanya test dan helper test).** Selesai bila: G1 dan G2 punya test yang merah di bawah mutasinya, dan full jest hijau.
+
+  | # | Kode → file test | Kejadian → hasil | Mutasi |
+  |---|---|---|---|
+  | G1 | `transaction-list.tsx:82-84` → `transaction-list.test.tsx` | `renderToString` di dalam `Providers` → HTML berisi "Memuat transaksi…", tanpa `data-testid="transaction-list"` (daftar desktop atau HP belum dipilih) | `isDesktop === null ?` → `false ?` |
+  | G2 | `transaction-list.tsx:188` → sama, bagian HP | lebar HP, `GET` daftar gagal 500 → alert "Transaksi gagal dimuat. …" → Coba lagi → baris tampil | `onRetry` di `PhoneList` → `() => {}` (dibedakan dari `DesktopList` lewat baris `fetchStatus` dan `onClearFilters` di sekitarnya) |
+
+  Helper: `test/url-navigation.ts` › `useSearchParams` dan `usePathname` mendapat argumen ketiga `useSyncExternalStore` (`getServerSnapshot`) yang membaca URL yang sama; tanpa itu `renderToString` melempar "Missing getServerSnapshot" (dicoba di U4). Kerangka yang sama juga dipakai `ListState` (`:303`), jadi teksnya saja tidak membedakan G1; pembedanya `data-testid`.
+
+  **U5e-4 (hanya test).** Selesai bila: H1–H6 punya test yang merah di bawah mutasinya, dan full jest hijau. Semuanya di `transaction-toolbar.test.tsx`.
+
+  | # | Kode (`transaction-toolbar.tsx`) | Kejadian → hasil | Mutasi |
+  |---|---|---|---|
+  | H1 | `:120` | pilih "Makan" → `setFilters({ category: MAKAN })`; dari Makan pilih "Semua kategori" → `{ category: undefined }` (`toStrictEqual`) | `event.target.value \|\| undefined` → `event.target.value`; terpisah, → `undefined` |
+  | H2 | `:137-141` | Urutkan → "Nominal terkecil" → `setSort({ sort: "amount", order: "asc" })` | `if (choice) setSort(…)` dihapus |
+  | H3 | `:156` | dari Pengeluaran ke "Semua" → `{ type: undefined }` | `value === "all" ? undefined : value` → `value === "all" ? "expense" : value` |
+  | H4 | `:196` | `?q=kopi&page=3`, Enter tanpa mengubah teks → URL tetap (halaman 3) | `if (q === value) return;` dihapus |
+  | H5 | `:326` | `?from=…&to=…`, Dari dikosongkan → `?to=…` saja, Sampai tetap terisi | `next.from \|\| undefined` → `next.from` |
+  | H6 | `:318` | rentang terbuka, URL berubah dari tempat lain menjadi hanya `to` → Dari kosong, Sampai berisi tanggal baru | `setDraft(…)` di `:318` dihapus |
+
+  **Cek plan 27 Des, HEAD = commit U5e-2** (untuk U5e-3 dan U5e-4; sejak `c17c791` hanya file test yang berubah):
+
+  | # | Butir | Putusan |
+  |---|---|---|
+  | 1 | Status | OK: sama dengan U5e-2, ditambah commit U5e-2 |
+  | 2 | Klaim ke kode sekarang | OK: `transaction-list.tsx:82-84`, `:131`, `:188`, `:258`, `:303`, `transaction-toolbar.tsx:120`, `:137-141`, `:156`, `:196`, `:318`, `:326`, `url-navigation.ts:42-49` dibaca |
+  | 3 | Sampai yang dilihat pengguna | OK: G1 HTML server; G2, H4–H6 teks, URL, dan isi kolom; H1–H3 argumen yang ditulis ke URL oleh `useListQuery` (sudah diuji sendiri) |
+  | 4 | Konsisten | OK: dua lokasi daftar dan enam lokasi toolbar di Hasil U4 = G1–G2, H1–H6 |
+  | 5 | Test berlabel | OK: penjaga dengan mutasi; tidak ada promise yang ditahan |
+  | 6 | Aturan keputusan | OK |
+  | 7 | Mandiri | OK |
+  | 8 | Ukuran | OK: U5e-3 = 1 file test + 1 helper; U5e-4 = 1 file test. **BELUM TERBUKTI:** `renderToString` daftar lolos dengan `getServerSnapshot` |
+  | 9 | Teks segar | OK |
 
   **Catatan untuk U5d-2 (X5):** digantikan oleh "X5, usul putusan" di rincian U5d-2 di atas (27 Des: perilaku TanStack dibaca di `queryClient.ts:311-313`, dan pembuat kuncinya dicek).
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
@@ -1053,3 +1107,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - **A1, pola penantian:** rincian tidak menyebut cara memeriksa dialog tertutup. Dengan `waitFor` bawaan, mutasi akan merah sebagai timeout (pola Z2). Ditulis: periksa langsung setelah klik.
   - **A2, catatan yang keliru (dibatalkan):** sempat kutulis bahwa E3 menjanjikan "dialog tertutup". Setelah tabel dibaca ulang, baris E3 sudah berbunyi "`onClose` dipanggil sekali, `onConfirm` tidak", jadi rinciannya benar. Yang ditambahkan hanya alasannya (dialog dikendalikan induk lewat `id`).
   - **A3, hasil kabur:** "tetap di halaman ubah" pada E4 tidak menyebut apa yang diperiksa. Ditulis: `push` tidak dipanggil dan tombol "Hapus transaksi" masih ada.
+- **27 Des, U5e-2:** tiga hal:
+  - **B1, rentang salah:** Hasil U4 menulis `transaction-dialogs.tsx:109-128`. Daftar celah U4 (`u4-gaps.txt`) hanya memuat cabang `if` di `:109` yang bernilai salah dan `:119-128`; `:110-117` sudah tercapai oleh "edits a row from its Ubah button". Barisnya dikoreksi, dan coverage satu file tidak perlu dijalankan lagi.
+  - **B2, cara membuka:** rincian tidak menyebut cara membuka dialog tanpa isi cache. Ditulis di Cek plan.
+  - **Urutan:** test F1–F4 kutulis dan kujalankan sebelum tabel Cek plan-nya masuk ke plan (kodenya sudah dibaca lebih dulu). Aturannya: tabel dulu, baru eksekusi. Mulai U5e-3 urutannya dibalik ke yang benar.

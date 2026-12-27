@@ -4,7 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 
 import { AddTransactionButton } from "@/components/app-shell/add-transaction-button";
-import { apiFetch } from "@/lib/api/client";
+import { ApiError, apiFetch } from "@/lib/api/client";
+import {
+  editorOpened,
+  type EditorTarget,
+} from "@/lib/store/transaction-editor-slice";
 import type { CategoryDto } from "@/schemas/category";
 import type { TransactionDto, TransactionInput } from "@/schemas/transaction";
 import { nextFrame } from "@/test/next-frame";
@@ -364,6 +368,95 @@ describe("transaction dialogs (desktop)", () => {
     expect(
       screen.queryByRole("dialog", { name: "Ubah transaksi" }),
     ).not.toBeInTheDocument();
+  });
+
+  // Opened without the list around it, so nothing is in the cache yet.
+  describe("while the form's data loads", () => {
+    const ROW = "00000000-0000-4000-8000-000000000001";
+
+    function openEditor(target: EditorTarget) {
+      const { store } = renderWithProviders(<TransactionDialogs />);
+      act(() => {
+        store.dispatch(editorOpened(target));
+      });
+      return screen.getByRole("dialog");
+    }
+
+    /** The first request for this path fails; later ones get answers. */
+    function failOnce(failing: string) {
+      const answer = fetchApi.getMockImplementation();
+      if (!answer) throw new Error("No API mock");
+      let failed = false;
+      fetchApi.mockImplementation(async (path, init) => {
+        if (path === failing && !failed) {
+          failed = true;
+          throw new ApiError({ status: 500, code: "unknown", message: "x" });
+        }
+        return answer(path, init);
+      });
+    }
+
+    // 1 s, so a retry that does nothing fails as itself (see expectFocusOn).
+    const findAmount = (dialog: HTMLElement) =>
+      within(dialog).findByRole(
+        "textbox",
+        { name: "Nominal" },
+        { timeout: 1000 },
+      );
+
+    it("shows the form's skeleton until the transaction is there", async () => {
+      const answer = fetchApi.getMockImplementation();
+      if (!answer) throw new Error("No API mock");
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      fetchApi.mockImplementation(async (path, init) => {
+        if (path === `/api/transactions/${ROW}`) await held;
+        return answer(path, init);
+      });
+      const dialog = openEditor({ mode: "edit", id: ROW });
+
+      const status = within(dialog).getByRole("status");
+      expect(status).toHaveTextContent("Memuat formulir…");
+      expect(status.parentElement).toHaveAttribute("aria-busy", "true");
+      expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+
+      release();
+      expect(await findAmount(dialog)).toHaveValue("35.000");
+    });
+
+    it("says when the transaction fails to load, and loads it on Coba lagi", async () => {
+      failOnce(`/api/transactions/${ROW}`);
+      const dialog = openEditor({ mode: "edit", id: ROW });
+
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Transaksi gagal dimuat. Periksa koneksi lalu coba lagi.",
+      );
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Coba lagi" }),
+      );
+
+      expect(await findAmount(dialog)).toHaveValue("35.000");
+      expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("says when the categories fail to load, and loads them on Coba lagi", async () => {
+      failOnce("/api/categories");
+      const dialog = openEditor({ mode: "create" });
+
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Kategori gagal dimuat. Periksa koneksi lalu coba lagi.",
+      );
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Coba lagi" }),
+      );
+
+      expect(await findAmount(dialog)).toHaveValue("");
+      expect(
+        within(dialog).getByRole("option", { name: "Makan" }),
+      ).toBeInTheDocument();
+    });
   });
 
   // The row that held the focus is gone after a delete; without a new place

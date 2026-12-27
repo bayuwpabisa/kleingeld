@@ -262,6 +262,35 @@ describe("EditTransactionScreen", () => {
     ).toHaveAttribute("href", "/transactions");
   });
 
+  // Not a 404: the transaction may well be there, so it can be tried again.
+  it("says when the transaction fails to load, and loads it on Coba lagi", async () => {
+    const answer = fetchApi.getMockImplementation();
+    if (!answer) throw new Error("No API mock");
+    let failed = false;
+    fetchApi.mockImplementation(async (path, init) => {
+      if (path === `/api/transactions/${existing.id}` && !failed) {
+        failed = true;
+        throw new ApiError({ status: 500, code: "unknown", message: "x" });
+      }
+      return answer(path, init);
+    });
+    renderWithProviders(<EditTransactionScreen />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Transaksi gagal dimuat. Periksa koneksi lalu coba lagi.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+
+    expect(
+      await screen.findByRole(
+        "textbox",
+        { name: "Nominal" },
+        { timeout: 1000 },
+      ),
+    ).toHaveValue("35.000");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("has no axe violations", async () => {
     const { container } = renderWithProviders(<EditTransactionScreen />);
     await screen.findByRole("button", { name: "Hapus transaksi" });
