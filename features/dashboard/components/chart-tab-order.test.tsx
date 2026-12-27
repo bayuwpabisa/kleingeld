@@ -1,4 +1,5 @@
-import { render } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import type { CategoryRow } from "../category-chart-data";
 import { trendRows } from "../trend-chart-data";
@@ -106,5 +107,60 @@ describe("chart layers and the Tab order", () => {
     for (const layer of layers) {
       expect(layer).toHaveAttribute("tabindex", "-1");
     }
+  });
+});
+
+// The tooltip is a live region, so this is what a screen reader says while
+// the arrow keys move from bar to bar.
+describe("reading a chart with the keyboard", () => {
+  /** Waits until the tooltip is about `name`; a miss fails fast. */
+  async function tooltipOf(name: string) {
+    await waitFor(
+      () => expect(screen.getByRole("status")).toHaveTextContent(name),
+      { timeout: 1000 },
+    );
+    return within(screen.getByRole("status"));
+  }
+
+  it("reads both amounts of each month", async () => {
+    const user = userEvent.setup();
+    render(<MonthlyTrendChart rows={TREND} />);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    await user.tab();
+
+    const november = await tooltipOf("November 2026");
+    expect(
+      november.getAllByRole("definition").map((amount) => amount.textContent),
+    ).toStrictEqual([
+      "Rp9.000.0009.000.000 rupiah",
+      "Rp7.500.0007.500.000 rupiah",
+    ]);
+
+    await user.keyboard("{ArrowRight}");
+
+    const december = await tooltipOf("Desember 2026");
+    expect(december.getByText("0 rupiah")).toBeInTheDocument();
+    expect(december.getByText("3.315.500 rupiah")).toBeInTheDocument();
+  });
+
+  it("reads each category's amount, count and share, the largest first", async () => {
+    const user = userEvent.setup();
+    render(<CategoryBreakdownChart rows={CATEGORIES} />);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    await user.tab();
+
+    const tagihan = await tooltipOf("Tagihan");
+    expect(tagihan.getByText("2.830.000 rupiah")).toBeInTheDocument();
+    expect(
+      tagihan.getByText("4 transaksi · 85% bulan ini"),
+    ).toBeInTheDocument();
+
+    await user.keyboard("{ArrowDown}");
+
+    const makan = await tooltipOf("Makan");
+    expect(makan.getByText("485.500 rupiah")).toBeInTheDocument();
+    expect(makan.getByText("12 transaksi · 15% bulan ini")).toBeInTheDocument();
   });
 });

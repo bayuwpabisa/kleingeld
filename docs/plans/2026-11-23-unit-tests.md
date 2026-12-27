@@ -652,7 +652,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | **U5f** (selesai) | tagihan, selain U5a | `test(bills): cover the remaining dialog, order and schema gaps` |
   | **U5g** (selesai) | budget | `test(budgets): cover the spending preview, retries and Tutup` |
   | **U5h** (selesai) | kategori | `test(categories): cover Tutup, refusals and an empty type` |
-  | U5i | dashboard: tooltip dan kerangka | `test(dashboard): …` |
+  | **U5i** (selesai) | dashboard: tooltip dan kerangka | `test(dashboard): cover the chart tooltips and the skeletons` |
 
   **U5a. Fokus setelah angsuran terakhir dibayar (keputusan user 26 Des: diperbaiki di task ini).** Selesai bila: setelah angsuran terakhir dibayar untuk bulan selain bulan ini, fokus ada di nama tagihannya di "Cicilan"; P1a, P1b, dan P3 merah lalu hijau, dan cek mutasi sesuai; full jest hijau; cek browser lulus.
 
@@ -1113,6 +1113,35 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | 9 | Teks segar | OK |
 
   **Hasil U5h (27 Des; log `mut-u5h/`, `u5h-jest.log`).** Hijau sejak awal: `category-form.test.tsx` 19/19, `delete-category-dialog.test.tsx` 18/18, `category-settings.test.tsx` 10/10. Ketujuh mutasi hanya memerahkan test barunya, sebagai assertion; di K4a pemakaian diminta dua kali. prettier, eslint, dan typecheck exit 0. Full jest (satu run): exit 0, 131 suite, 1.452 test (1.446 + 6), 64 s, 0 `console.error`.
+
+  **U5i. Dashboard (`test(dashboard): …`; hanya test, tanpa perubahan kode).** Selesai bila: L1–L6 punya test yang merah di bawah mutasinya, dan full jest hijau. Path di bawah `features/dashboard/components/`.
+
+  | # | Kode → file test | Kejadian → hasil | Mutasi |
+  |---|---|---|---|
+  | L1 | `monthly-trend-chart.tsx:169-173` → `chart-tab-order.test.tsx` | Tab ke grafik → `status` berisi "November 2026", pemasukan 9.000.000 dan pengeluaran 7.500.000 rupiah; panah kanan → "Desember 2026", 0 dan 3.315.500 rupiah | a: `if (!active \|\| !row) return null;` → `return null;`; b: `row.income` → `row.expense`; c: `role` → `undefined` |
+  | L2 | `category-breakdown-chart.tsx:144-148` → sama | Tab ke grafik → `status` berisi "Tagihan", 2.830.000 rupiah, "4 transaksi · 85% bulan ini"; panah bawah → "Makan", 485.500 rupiah, "12 transaksi · 15% bulan ini" | a dan c sama; b: `row.total` → `row.count` |
+  | L3 | `month-summary.tsx:54` → `month-summary.test.tsx` | `MonthSummarySkeleton` → region "Ringkasan bulan ini", `aria-busy`, tanpa nominal | `busy` → `busy={false}` |
+  | L4 | `monthly-trend.tsx:130` → `monthly-trend.test.tsx` | `MonthlyTrendSkeleton` → region "Tren bulanan", `aria-busy`, tempat tombol tabel ada tapi tidak terbaca, tanpa figure | a: `busy` → `busy={false}`; b: `reserveToggle` dihapus |
+  | L5 | `category-breakdown.tsx:133` → `category-breakdown.test.tsx` | sama untuk "Pengeluaran per kategori" | sama |
+  | L6 | `recent-transactions.tsx:126` → `recent-transactions.test.tsx` | `RecentTransactionsSkeleton` → region "Transaksi terbaru", `aria-busy`, link "Lihat semua", tanpa baris | `busy` → `busy={false}` |
+
+  **Cek plan 27 Des, HEAD `61e4cdb`** (U5i):
+
+  | # | Butir | Putusan |
+  |---|---|---|
+  | 1 | Status | OK: tree bersih, HEAD `61e4cdb` = commit U5h |
+  | 2 | Klaim ke kode sekarang | OK: keenam komponen, `chart-card.tsx`, dan kelima file test dibaca utuh; semua baris cocok |
+  | 3 | Sampai yang dilihat pengguna | OK: isi live region yang dibacakan pembaca layar, dan kerangka di DOM |
+  | 4 | Konsisten | OK: dua baris dashboard di Hasil U4 = L1–L6 |
+  | 5 | Test berlabel | OK: penjaga dengan mutasi. `status` ditunggu dengan `{ timeout: 1000 }`. `chart-tab-order.test.tsx` mengimpor Recharts di awal file, jadi waktu muatnya tidak masuk hitungan test |
+  | 6 | Aturan keputusan | OK: sama dengan U5f |
+  | 7 | Mandiri | OK |
+  | 8 | Ukuran | OK: 5 file test, satu area. **BELUM TERBUKTI:** `userEvent.tab()` memberi fokus ke `<svg>` grafik di jsdom (percobaan di U4 memakai `svg.focus()`); bila tidak, dipakai `svg.focus()` dan dicatat |
+  | 9 | Teks segar | OK |
+
+  **Hasil U5i (27 Des; log `mut-u5i/`, `u5i-jest.log`).** Hijau sejak awal: `chart-tab-order` 4/4, `month-summary` 8/8, `monthly-trend` 11/11, `category-breakdown` 11/11, `recent-transactions` 14/14. Ke-12 mutasi hanya memerahkan test barunya, sebagai assertion. Hal BELUM TERBUKTI terjawab: `userEvent.tab()` memberi fokus ke grafik. prettier, eslint, dan typecheck exit 0. Full jest (satu run): exit 0, 131 suite, 1.458 test (1.452 + 6), 67 s, 0 `console.error`.
+
+  **Pengukuran ulang U5 (aturan, ditulis 27 Des sebelum mengukur).** Skrip U4 (`u4-run.sh`, `u4-list.mjs`, `u4-verdicts.mjs`, `jest.u4.config.mjs`) disalin ke scratchpad sesi `087486063764`; satu run, dua shard. Sah bila kedua shard exit 0, jumlahnya 131 suite dan 1.458 test, dan 0 `console.error`. U5 lulus bila setiap celah punya putusan dan tidak ada celah berputusan "test" (S, B, dan F semuanya 0). Aturan putusan diubah di satu tempat saja: `optimistic.ts` menjadi "bukan perilaku" (X5, U5d-2). Aturan yang tidak terpakai sekarang wajar, karena celahnya sudah tertutup. Bila ada celah "test" yang tersisa atau celah tanpa putusan: kodenya dibaca, lalu diberi test dengan mutasi, atau putusan lain dengan alasan tertulis; sesudah itu diukur lagi.
 
   **Catatan untuk U5d-2 (X5):** digantikan oleh "X5, usul putusan" di rincian U5d-2 di atas (27 Des: perilaku TanStack dibaca di `queryClient.ts:311-313`, dan pembuat kuncinya dicek).
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:

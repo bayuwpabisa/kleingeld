@@ -12,7 +12,7 @@ import { ApiError, apiFetch } from "@/lib/api/client";
 import type { TransactionSummary } from "@/schemas/transaction";
 import { renderWithProviders } from "@/test/render-with-providers";
 
-import { MonthSummary } from "./month-summary";
+import { MonthSummary, MonthSummarySkeleton } from "./month-summary";
 
 jest.mock("@/lib/api/client", () => ({
   ...jest.requireActual("@/lib/api/client"),
@@ -136,6 +136,16 @@ describe("MonthSummary without the server's data", () => {
 
     expect(await screen.findByText("3.250.000 rupiah")).toBeInTheDocument();
     expect(fetchApi).toHaveBeenCalledWith(SUMMARY_PATH, expect.anything());
+  });
+
+  it("has the same cards in the page's Suspense fallback", () => {
+    renderWithProviders(<MonthSummarySkeleton />);
+
+    expect(region()).toHaveAttribute("aria-busy", "true");
+    for (const label of ["Pemasukan", "Pengeluaran"]) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/rupiah$/)).not.toBeInTheDocument();
   });
 
   it("says when it fails to load, and loads again on Coba lagi", async () => {
