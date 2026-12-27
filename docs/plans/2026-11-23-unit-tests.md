@@ -1,6 +1,6 @@
 # Plan 23 Nov 2026 (dikerjakan mulai 21 Des): unit/component test, celah coverage, dua temuan C3
 
-Status 27 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. U5b (test bersama, tanpa perubahan kode) selesai 27 Des. U5c (`SignInOptionsFromUrl`) selesai 27 Des. Berikutnya U5d-1, rinciannya menunggu review.
+Status 27 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. U5b (test bersama, tanpa perubahan kode) selesai 27 Des. U5c (`SignInOptionsFromUrl`) selesai 27 Des. U5d-1 (logika transaksi) selesai 27 Des. Berikutnya U5d-2, rinciannya menunggu review.
 
 Format: klaim di Context memakai tabel dengan kolom bukti; hanya langkah berikutnya (dan langkah investigasi) ditulis detail; langkah lain dirinci setelah langkah sebelumnya selesai, lalu di-review bersama laporannya.
 
@@ -640,7 +640,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   **Bahan untuk U6:** `db/testing/test-db.ts` hanya dipakai test, jadi ikut dikecualikan bersama `app/dev/ui/*`, `db/seed.ts`, dan `db/load-env.ts`.
 
   **Belum diputuskan (dari U2b):** di 390, hapus di halaman ubah setelah mencari kembali ke `/transactions` tanpa `q` (`edit-transaction-screen.tsx:62`), sehingga pencariannya hilang dan fokus jatuh ke `body` sebelum Urungkan. Ini mengubah perilaku, bukan celah test, jadi tidak masuk U5. Usul: langkah sendiri setelah U5, bila user mau.
-- [ ] **U5. Test celah**, satu commit per area (U5a, U5b, dan U5c selesai; U5d-1 detail; lainnya dirinci satu per satu setelah bagian sebelumnya). Selesai bila: setiap baris berputusan "test" di Hasil U4 punya test dengan cek mutasi, dan pengukuran ulang dengan `u4-verdicts.mjs` tidak menyisakan celah berputusan "test".
+- [ ] **U5. Test celah**, satu commit per area (U5a, U5b, U5c, dan U5d-1 selesai; U5d-2 detail; lainnya dirinci satu per satu setelah bagian sebelumnya). Selesai bila: setiap baris berputusan "test" di Hasil U4 punya test dengan cek mutasi, dan pengukuran ulang dengan `u4-verdicts.mjs` tidak menyisakan celah berputusan "test".
 
   | Bagian | Isi (tabel Hasil U4) | Commit |
   |---|---|---|
@@ -804,8 +804,8 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
 
   | Bagian | Isi | Commit |
   |---|---|---|
-  | U5d-1 | logika murni: X1–X4, X6 | `test(transactions): …` |
-  | U5d-2 | hook: X5, X7, X8. Detail: setelah U5d-1 | `test(transactions): …` |
+  | **U5d-1** (selesai) | logika murni: X1–X4, X6 | `test(transactions): cover ties, empty notes and refusal reasons` |
+  | U5d-2 | hook: X5, X7, X8 (detail di bawah) | `test(transactions): …` |
 
   **U5d-1 (hanya test, tanpa perubahan kode).** Selesai bila: X1–X4 dan X6 punya test, setiap test merah di bawah mutasinya, dan full jest hijau.
 
@@ -819,7 +819,57 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
 
   `ApiError` menerima `{ status, code, message, fieldErrors?, formErrors? }` (`lib/api/client.ts:14-26`). Semuanya penjaga. **BELUM TERBUKTI:** `optimistic.ts` bisa diimpor test tanpa mock (file itu mengimpor toast dan `refetchAfterChange`, belum dicek apakah ada efek saat diimpor). Aturan mutasi dan full jest sama dengan U5b.
 
-  **Catatan untuk U5d-2 (X5):** `optimistic.ts:55` (`if (!list || !query) continue`) mungkin tidak bisa dibuat merah. `updateCachedList` sudah mengembalikan `undefined` untuk daftar `undefined` (`cache.ts:131`), dan `setQueryData` dengan `undefined` tidak mengubah apa pun (perilaku TanStack v5, BELUM TERBUKTI di repo ini). Kunci di bawah `transactionKeys.lists()` (`optimistic.ts:24-28`) juga selalu dibuat dari query yang sah, sehingga `!query` mungkin tidak pernah terjadi. Bila tidak ada mutasi yang bisa memerahkannya, putusan X5 diganti "bukan perilaku" dengan bukti, dan user diberi tahu.
+  Tambahan dari Cek plan 27 Des (Y1–Y3):
+  - `optimistic.ts:1-17` hanya mengimpor tipe (`ToastOptions` sebagai `import type`), kunci query, `ApiError`, dan `./cache`; `refetchAfterChange` didefinisikan di file itu sendiri. `lib/api/client.ts` di tingkat atas hanya berisi kelas dan fungsi. Jadi `optimistic.test.ts` mengimpornya tanpa mock.
+  - `periods.test.ts:4-10` belum mengimpor `periodPhrase`, dan belum ada test `periodPhrase` di file itu; X1 menambah import dan `describe("periodPhrase")`.
+  - Urutan masukan dibuat **berlawanan** dengan hasil yang diharapkan, karena `Array.prototype.sort` stabil: bila pemecah seri dihapus, pembanding mengembalikan 0 dan urutan masukan bertahan, sehingga test merah. X3a: nominal dan tanggal sama, `a` dibuat lebih akhir dari `b` → `[a, b]` (tanpa `:48`, urut id menurun → `[b, a]`). X3b: `createdAt` juga sama, masukan `[a, b]` → `[b, a]`. X4: masukan `[b, a]` untuk `asc` → `[a, b]`; masukan `[a, b]` untuk `desc` → `[b, a]`. X2 memakai `note: null` bawaan `t()` (`cache.test.ts:22-39`).
+
+  **Cek plan 27 Des, HEAD `d6e043a`** (sebelum U5d-1; giliran yang sama dengan eksekusi, keputusan user 26 Des). Nomor Y dijelaskan di Catatan perbaikan:
+
+  | # | Butir | Putusan |
+  |---|---|---|
+  | 1 | Status | OK: branch `test/unit-test-gaps`, tree bersih, HEAD `d6e043a` = commit U5c; port 3000/3100 kosong, 0 proses node, CPU 37%; `ListAgents`: 1 sesi lain (U5a), idle |
+  | 2 | Klaim ke kode sekarang | OK: `periods.ts:101`, `cache.ts:28`, `:48-49`, `:55-56`, `optimistic.ts:149-150`, `periods.test.ts:84`, `cache.test.ts:80`, `client.ts:14-26` cocok. **Diperbaiki (Y1):** isi import `optimistic.ts` |
+  | 3 | Sampai yang dilihat pengguna | OK: X1 kalimat di layar kosong (`describe-empty-filter.ts`), X2–X4 baris dan urutan daftar setelah perubahan optimistik, X6 teks toast; semuanya fungsi murni yang hasilnya dirender apa adanya |
+  | 4 | Konsisten | OK: lima baris logika transaksi di Hasil U4 (`periods.ts:100-101`, `cache.ts:28`, `:48-49`, `:56`, `optimistic.ts:149-150`) = X1–X4, X6; `optimistic.ts:55` di U5d-2 |
+  | 5 | Test berlabel | OK: penjaga, mutasi per baris. **Diperbaiki (Y3):** urutan masukan harus berlawanan, kalau tidak mutasi pemecah seri tetap hijau |
+  | 6 | Aturan keputusan | OK: sama dengan U5b |
+  | 7 | Mandiri | OK |
+  | 8 | Ukuran | OK: 3 file test (1 baru), 0 file kode, satu commit; 0 hal BELUM TERBUKTI setelah Y1 |
+  | 9 | Teks segar | **diperbaiki (Y2):** import `periodPhrase` belum disebut; baris status diganti setelah eksekusi |
+
+  **Hasil U5d-1 (27 Des; log `u5d1-green.txt`, `u5d1-m1.txt`, `-m2`, `-m3a`, `-m3b`, `-m4`, `-m6a`, `-m6b`, `u5d1-jest-1.log` di scratchpad sesi `640723027584`).**
+  - **Hijau sejak awal:** `periods.test.ts`, `cache.test.ts`, dan file baru `features/transactions/api/optimistic.test.ts` (`@jest-environment node`, tanpa mock) 40/40, tanpa `console.error`.
+  - **Mutasi**, masing-masing hanya memerahkan test barunya (39 lainnya hijau):
+
+    | # | Mutasi | Test merah, baris yang gagal | Pesan |
+    |---|---|---|---|
+    | X1 | `periods.ts:101` → `return ""` | "puts an end date alone in lower case" | — |
+    | X2 | `note ?? ""` → `note as string` | "searches the category name of a row without a note" | `TypeError` … `toLowerCase` |
+    | X3a | `cache.ts:48` dihapus | "breaks a tie on amount and date …", assertion pertama (`cache.test.ts:138`) | `["b", "a"]` |
+    | X3b | `cache.ts:49` dihapus | test yang sama, assertion kedua (`:144`) | — |
+    | X4 | `|| a.id.localeCompare(b.id)` dihapus | "breaks a tie on date and entry time by id …", assertion `asc` (`:153`) | — |
+    | X6a | `error.formErrors[0] ??` dihapus | "gives the form error of a refusal, without a retry" | Received "… Conflict" |
+    | X6b | `?? error.message` dihapus | "falls back to the refusal's message" | Received "… undefined" |
+
+    X4 gagal di assertion `asc`, jadi bagian `desc` tidak sempat diperiksa di bawah mutasi itu. Masukannya `[a, b]` dan hasil yang diharapkan `[b, a]`, sehingga bagian itu juga merah tanpa pemecah seri; ini dari penalaran, bukan dari run. Setelah pemulihan terakhir, `git status` hanya memuat ketiga file test dan plan ini.
+  - eslint `--max-warnings=0`, prettier, typecheck exit 0. Full jest (`npm test`, satu run): exit 0, 131 suite, 1.405 test (1.399 + 6), 67 s, 0 `console.error`.
+
+  **U5d-2. Transaksi, hook (`test(transactions): …`; hanya test, tanpa perubahan kode).** Selesai bila: X7 dan X8 punya test yang merah di bawah mutasinya, putusan X5 dibuktikan, dan full jest hijau. Kode dibaca 27 Des di HEAD U5d-1; Cek plan dijalankan sebelum eksekusi.
+
+  | # | Kode → file test | Kejadian → hasil | Mutasi |
+  |---|---|---|---|
+  | X7 | `use-update-transaction.ts:63` → `mutations.test.tsx` | ubah gagal (500) → `runToastAction` pada toast "Coba lagi" → `PATCH` kedua ke `/api/transactions/{id}` dengan body yang sama | retry → `() => {}` |
+  | X8 | `use-delete-transaction.ts:79-88` → `mutations.test.tsx` | hapus id yang tidak ada di daftar mana pun di cache → toast "Transaksi dihapus" tanpa `actionLabel` | `: undefined` → `{ label: "Urungkan", onClick: () => {} }` |
+
+  Fixture: `setup()` (`mutations.test.tsx:81-88`) mengisi `listKey` dengan satu baris dan `categoryKeys.all`; `serverError()` (`:90-91`); toast dibaca dari store dan aksinya dijalankan lewat `store.dispatch(runToastAction(id))`, seperti `:211`. X7 membuat `apiFetch` gagal sekali lalu berhasil dengan baris yang diubah (`mockRejectedValueOnce`, lalu `mockResolvedValueOnce`), jadi tidak ada promise yang ditahan.
+
+  **X5, usul putusan "bukan perilaku" (penjaga tipe):** `optimistic.ts:55` `if (!list || !query) continue`.
+  - `!list`: tanpanya, `updateCachedList(undefined, …)` mengembalikan `undefined` tanpa memanggil `update` (`cache.ts:131`), dan `setQueryData` berhenti bila hasilnya `undefined` (`node_modules/@tanstack/query-core/src/queryClient.ts:311-313`, versi 5.105.0). Hasilnya sama.
+  - `!query`: `listQueryFromKey` bertipe `TransactionListQuery | null` (`keys.ts:43`), dan ketiga pembuat kunci daftar (`use-transactions.ts:14`, `use-infinite-transactions.ts:12`, `prefetch-dashboard.ts:50`) memakai query yang sudah bertipe. Tanpa cek ini, `update(page, query)` tidak lolos tsc.
+  - Bukti di U5d-2: mutasi `!list ||` dihapus → test transaksi tetap hijau; `|| !query` dihapus → tsc gagal. Bila salah satunya ternyata lain, berhenti dan rancangan ditinjau ulang. Bila keduanya sesuai, baris ini masuk "bukan perilaku" di Hasil U4 dengan bukti tadi, dan dilaporkan ke user.
+
+  **Catatan untuk U5d-2 (X5):** digantikan oleh "X5, usul putusan" di rincian U5d-2 di atas (27 Des: perilaku TanStack dibaca di `queryClient.ts:311-313`, dan pembuat kuncinya dicek).
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
   - hasil U0: timeout bukan karena coverage, tapi run pertama mencapai 19–21 s dengan batas 20 s. Yang perlu diputuskan bersama user: apakah dugaan "cache dingin" dibuktikan dulu (mis. dua run berturut-turut setelah cache Jest dibersihkan), dan bagaimana CI, yang selalu dingin, diperlakukan;
   - pilihan provider (`v8` vs babel diukur, dan angka batas diukur dengan provider yang dipilih);
@@ -894,3 +944,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - **T1, kode belum dibaca:** `DemoSignInButton` ditandai BELUM TERBUKTI, padahal cukup dibuka. Dibaca: butuh `useRouter`, `useToast`, `useQueryClient` saat render.
   - **T2, mock tidak tertulis:** `url-navigation` tidak punya `useRouter`, jadi rincian "dari `url-navigation` ditambah `useRouter` tiruan" belum menyebut caranya. Ditulis: modul disebar, ditambah `useRouter: jest.fn()`.
   - **T3, nilai kembali tiruan:** `jest.fn()` mengembalikan `undefined`, dan `.catch` pada `undefined` melempar di handler klik. Ditulis: hasil sukses bertipe, tanpa cast.
+- **27 Des, Cek plan U5d-1:** tiga hal di rincian yang kutulis di giliran U5c:
+  - **Y1, klaim salah:** "`optimistic.ts` mengimpor toast dan `refetchAfterChange`". Kenyataannya toast hanya diimpor sebagai tipe, dan `refetchAfterChange` didefinisikan di file itu. Penyebabnya, kutulis dari ingatan isi hook, bukan dari baris import. Hal BELUM TERBUKTI itu gugur.
+  - **Y2, import belum disebut:** `periods.test.ts` belum mengimpor `periodPhrase`.
+  - **Y3, rancangan test lemah:** urutan masukan tidak ditulis. Dengan sort yang stabil, masukan yang sudah berurutan membuat mutasi pemecah seri tetap hijau. Ditulis: masukan berlawanan dengan hasil yang diharapkan.

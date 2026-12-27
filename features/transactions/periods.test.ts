@@ -6,6 +6,7 @@ import {
   monthsBetween,
   periodLabel,
   periodOf,
+  periodPhrase,
   recentMonths,
 } from "./periods";
 
@@ -84,5 +85,12 @@ describe("periodLabel", () => {
     [{ to: "2026-11-30" }, "Sampai 30 Nov 2026"],
   ])("labels %p as %p", (filters, label) => {
     expect(periodLabel(filters)).toBe(label);
+  });
+});
+
+describe("periodPhrase", () => {
+  // Inside a sentence, e.g. the empty list's "… sampai 15 Nov 2026".
+  it("puts an end date alone in lower case", () => {
+    expect(periodPhrase({ to: "2026-11-15" })).toBe("sampai 15 Nov 2026");
   });
 });
