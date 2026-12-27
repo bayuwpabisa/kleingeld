@@ -1,6 +1,6 @@
 # Plan 23 Nov 2026 (dikerjakan mulai 21 Des): unit/component test, celah coverage, dua temuan C3
 
-Status 27 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. U5b (test bersama, tanpa perubahan kode) selesai 27 Des. U5c (`SignInOptionsFromUrl`) selesai 27 Des. U5d-1 (logika transaksi) dan U5d-2 (hook transaksi; satu putusan "test" pindah ke "bukan perilaku") selesai 27 Des. U5e-1 (dialog transaksi ditutup tanpa menulis) selesai 27 Des. Berikutnya U5e-2, rinciannya menunggu review.
+Status 27 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. U5b (test bersama, tanpa perubahan kode) selesai 27 Des. U5c (`SignInOptionsFromUrl`) selesai 27 Des. U5d-1 (logika transaksi) dan U5d-2 (hook transaksi; satu putusan "test" pindah ke "bukan perilaku") selesai 27 Des. U5e (komponen transaksi), U5f (tagihan), U5g (budget), U5h (kategori), dan U5i (dashboard) selesai 27 Des. **U5 selesai 27 Des:** pengukuran ulang tidak menyisakan celah berputusan "test". Berikutnya U6; rinciannya belum ditulis.
 
 Format: klaim di Context memakai tabel dengan kolom bukti; hanya langkah berikutnya (dan langkah investigasi) ditulis detail; langkah lain dirinci setelah langkah sebelumnya selesai, lalu di-review bersama laporannya.
 
@@ -640,15 +640,15 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   **Bahan untuk U6:** `db/testing/test-db.ts` hanya dipakai test, jadi ikut dikecualikan bersama `app/dev/ui/*`, `db/seed.ts`, dan `db/load-env.ts`.
 
   **Belum diputuskan (dari U2b):** di 390, hapus di halaman ubah setelah mencari kembali ke `/transactions` tanpa `q` (`edit-transaction-screen.tsx:62`), sehingga pencariannya hilang dan fokus jatuh ke `body` sebelum Urungkan. Ini mengubah perilaku, bukan celah test, jadi tidak masuk U5. Usul: langkah sendiri setelah U5, bila user mau.
-- [ ] **U5. Test celah**, satu commit per area (U5a–U5d dan U5e-1 selesai; U5e-2 detail; lainnya dirinci satu per satu setelah bagian sebelumnya). Selesai bila: setiap baris berputusan "test" di Hasil U4 punya test dengan cek mutasi, dan pengukuran ulang dengan `u4-verdicts.mjs` tidak menyisakan celah berputusan "test".
+- [x] **U5. Test celah** (selesai 27 Des; hasilnya di "Hasil U5" sebelum U6), satu commit per area. Selesai bila: setiap baris berputusan "test" di Hasil U4 punya test dengan cek mutasi, dan pengukuran ulang dengan `u4-verdicts.mjs` tidak menyisakan celah berputusan "test".
 
   | Bagian | Isi (tabel Hasil U4) | Commit |
   |---|---|---|
   | **U5a** (selesai) | **perbaikan bug** fokus setelah angsuran terakhir dibayar untuk bulan selain bulan ini | `fix(bills): keep the focus when an installment is paid off` |
   | **U5b** (selesai) | bersama: pagination, toast, tema, `useMediaQuery` | `test(ui): cover the shared gaps` |
   | **U5c** (selesai) | auth: `SignInOptionsFromUrl` | `test(auth): cover the sign-in page's URL parameters` |
-  | U5d | transaksi, logika dan hook; dipecah U5d-1 (logika) dan U5d-2 (hook) | `test(transactions): …`, dua commit |
-  | U5e | transaksi, komponen; dipecah U5e-1 … U5e-4. `transaction-list.tsx:84` butuh `getServerSnapshot` di `test/url-navigation.ts` (dicoba: "Missing getServerSnapshot") | `test(transactions): …` |
+  | **U5d** (selesai) | transaksi, logika dan hook; dipecah U5d-1 (logika) dan U5d-2 (hook) | `test(transactions): …`, dua commit |
+  | **U5e** (selesai) | transaksi, komponen, empat commit; dipecah U5e-1 … U5e-4. `transaction-list.tsx:84` butuh `getServerSnapshot` di `test/url-navigation.ts` (dicoba: "Missing getServerSnapshot") | `test(transactions): …` |
   | **U5f** (selesai) | tagihan, selain U5a | `test(bills): cover the remaining dialog, order and schema gaps` |
   | **U5g** (selesai) | budget | `test(budgets): cover the spending preview, retries and Tutup` |
   | **U5h** (selesai) | kategori | `test(categories): cover Tutup, refusals and an empty type` |
@@ -1143,6 +1143,26 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
 
   **Pengukuran ulang U5 (aturan, ditulis 27 Des sebelum mengukur).** Skrip U4 (`u4-run.sh`, `u4-list.mjs`, `u4-verdicts.mjs`, `jest.u4.config.mjs`) disalin ke scratchpad sesi `087486063764`; satu run, dua shard. Sah bila kedua shard exit 0, jumlahnya 131 suite dan 1.458 test, dan 0 `console.error`. U5 lulus bila setiap celah punya putusan dan tidak ada celah berputusan "test" (S, B, dan F semuanya 0). Aturan putusan diubah di satu tempat saja: `optimistic.ts` menjadi "bukan perilaku" (X5, U5d-2). Aturan yang tidak terpakai sekarang wajar, karena celahnya sudah tertutup. Bila ada celah "test" yang tersisa atau celah tanpa putusan: kodenya dibaca, lalu diberi test dengan mutasi, atau putusan lain dengan alasan tertulis; sesudah itu diukur lagi.
 
+  **Hasil U5 (pengukuran ulang 27 Des, HEAD `17e71fc`; log `u4-u5-1.log`, `u4-u5-2.log`, daftar celah `u4-gaps.txt` di scratchpad sesi `087486063764`).** **Lulus.** Kedua shard exit 0: 66 + 65 = 131 suite, 727 + 731 = 1.458 test, 0 `console.error`, 113 s.
+
+  | | U4 (26 Des) | U5 (27 Des) |
+  |---|---|---|
+  | Statements | 90,63% (4.114/4.539) | 91,96% (4.177/4.542) |
+  | Branches | 89,55% (1.817/2.029) | 93,63% (1.898/2.027) |
+  | Functions | 92,3% (1.032/1.118) | 94,9% (1.062/1.119) |
+  | Lines | 91,12% (3.695/4.055) | 92,25% (3.742/4.056) |
+
+  | Putusan celah yang tersisa | Statements | Branches | Functions | File |
+  |---|---|---|---|---|
+  | **test** | 0 | 0 | 0 | 0 |
+  | **bukan perilaku** | 45 | 100 | 10 | 50 |
+  | **e2e** (24 Nov) | 272 | 26 | 34 | 33 |
+  | bukan kode app (dikecualikan, U6) | 48 | 3 | 13 | 6 |
+
+  - Tidak ada celah tanpa putusan, dan jumlahnya cocok dengan laporan (365 S, 129 B, 57 F di 87 file).
+  - Aturan putusan yang diubah ada **dua lagi** di luar `optimistic.ts`; keduanya nomor baris yang bergeser oleh U5a, bukan putusan baru. `bills.tsx:383, 398, 427` menjadi `:386, 401, 430` (baris kodenya sama). `use-focus-after-payment.ts:34` dan `:48` ("bukan perilaku") digabung U5a menjadi satu baris `:35`, ekspresi yang sama: `bills ? … : null`. `bills` di situ tidak pernah kosong, karena dialog bayar hanya bisa dibuka dari tagihan yang sudah dimuat. Sebelum aturannya diperbaiki, skrip melaporkan baris ini sebagai satu celah "test", karena di U4 `:35` adalah baris lain (`if (id)`).
+  - Tiga cabang "e2e" ikut tertutup (`providers.tsx:36`, `:38`, `query-client.ts:39`), karena test HTML server dari U5e-3 memakai `<Providers>` asli (`transaction-list.test.tsx:153`). Yang tertutup hanya nilai bawaannya; alur `/login?next=` (`query-client.ts:21-24`) tetap bahan e2e.
+
   **Catatan untuk U5d-2 (X5):** digantikan oleh "X5, usul putusan" di rincian U5d-2 di atas (27 Des: perilaku TanStack dibaca di `queryClient.ts:311-313`, dan pembuat kuncinya dicek).
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
   - hasil U0: timeout bukan karena coverage, tapi run pertama mencapai 19–21 s dengan batas 20 s. Yang perlu diputuskan bersama user: apakah dugaan "cache dingin" dibuktikan dulu (mis. dua run berturut-turut setelah cache Jest dibersihkan), dan bagaimana CI, yang selalu dingin, diperlakukan;
@@ -1235,3 +1255,5 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - **B2, cara membuka:** rincian tidak menyebut cara membuka dialog tanpa isi cache. Ditulis di Cek plan.
   - **Urutan:** test F1–F4 kutulis dan kujalankan sebelum tabel Cek plan-nya masuk ke plan (kodenya sudah dibaca lebih dulu). Aturannya: tabel dulu, baru eksekusi. Mulai U5e-3 urutannya dibalik ke yang benar.
 - **27 Des, U5e-4, mutasi yang tidak terlihat:** mutasi H5 pertama (`next.from || undefined` → `next.from`) tetap hijau. Penyebabnya rancanganku: `toSearchParams` membuang nilai kosong (`list-query-url.ts:79`), jadi `""` dan `undefined` menghasilkan URL yang sama. Test-nya benar; mutasinya diganti dengan yang mengubah hasil di URL.
+- **27 Des, U5e-3 dan U5f, assertion yang salah tulis:** dua assertion yang kutulis tidak memeriksa apa pun: `toBeInTheDocument;` tanpa dipanggil (U5e-3), dan `not.toHaveTextContent?.(…)` (U5f, `pay-bill-dialog.test.tsx`). Keduanya tertangkap saat kubaca ulang, sebelum run pertama, dan diganti dengan pemeriksaan yang benar. Mutasi di U5e-3 dan U5f dijalankan sesudahnya.
+- **27 Des, pengukuran ulang U5, aturan yang basi:** aturanku menulis bahwa putusan hanya berubah di satu tempat (`optimistic.ts`). Kenyataannya nomor baris di `bills.tsx` dan `use-focus-after-payment.ts` sudah bergeser sejak U5a, padahal kodenya bisa kucek sebelum mengukur. Akibatnya hasil pertama skrip menunjukkan enam celah tanpa putusan dan satu celah "test" semu. Kodenya dibandingkan dengan versi U4 (`git show 35279ba`), lalu hanya nomor barisnya yang diperbaiki; coverage tidak perlu diulang karena datanya sama.
