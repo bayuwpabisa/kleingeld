@@ -190,6 +190,30 @@ describe("useUpdateTransaction", () => {
     );
     expect(list()).toEqual(firstPage);
   });
+
+  it("sends the same change again with Coba lagi", async () => {
+    fetchApi.mockRejectedValueOnce(serverError());
+    const { result, toast, store } = setup(() => useUpdateTransaction());
+    act(() => result.current.mutate({ id: existing.id, values: input }));
+    await waitFor(() => expect(toast()?.actionLabel).toBe("Coba lagi"));
+
+    fetchApi.mockResolvedValueOnce({ ...existing, ...input });
+    act(() => {
+      store.dispatch(runToastAction(toast()?.id ?? ""));
+    });
+
+    // Shorter than the test's own limit, so a retry that never comes
+    // fails here and says so.
+    await waitFor(() => expect(fetchApi).toHaveBeenCalledTimes(2), {
+      timeout: 1000,
+    });
+    const patch = [
+      `/api/transactions/${existing.id}`,
+      { method: "PATCH", body: JSON.stringify(input) },
+    ];
+    expect(fetchApi.mock.calls).toStrictEqual([patch, patch]);
+    await waitFor(() => expect(toast()?.message).toBe("Transaksi disimpan"));
+  });
 });
 
 describe("useDeleteTransaction", () => {
@@ -224,6 +248,21 @@ describe("useDeleteTransaction", () => {
         note: existing.note,
       }),
     });
+  });
+
+  // Nothing to put back: neither a list nor the detail held the row.
+  it("offers no undo for a row it never had", async () => {
+    const unknownId = "0b6e5f00-0000-4000-8000-0000000000ff";
+    fetchApi.mockResolvedValueOnce(undefined);
+    const { result, toast, queryClient } = setup(() => useDeleteTransaction());
+    expect(
+      queryClient.getQueryData(transactionKeys.detail(unknownId)),
+    ).toBeUndefined();
+
+    act(() => result.current.mutate(unknownId));
+
+    await waitFor(() => expect(toast()?.message).toBe("Transaksi dihapus"));
+    expect(toast()?.actionLabel).toBeUndefined();
   });
 
   it("brings the row back when deleting fails", async () => {
