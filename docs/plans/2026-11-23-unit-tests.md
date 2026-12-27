@@ -650,7 +650,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | U5d | transaksi, logika dan hook; dipecah U5d-1 (logika) dan U5d-2 (hook) | `test(transactions): …`, dua commit |
   | U5e | transaksi, komponen; dipecah U5e-1 … U5e-4. `transaction-list.tsx:84` butuh `getServerSnapshot` di `test/url-navigation.ts` (dicoba: "Missing getServerSnapshot") | `test(transactions): …` |
   | **U5f** (selesai) | tagihan, selain U5a | `test(bills): cover the remaining dialog, order and schema gaps` |
-  | U5g | budget | `test(budgets): …` |
+  | **U5g** (selesai) | budget | `test(budgets): cover the spending preview, retries and Tutup` |
   | U5h | kategori | `test(categories): …` |
   | U5i | dashboard: tooltip dan kerangka | `test(dashboard): …` |
 
@@ -1057,6 +1057,35 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | 9 | Teks segar | OK |
 
   **Hasil U5f (27 Des; log `mut-u5f/`, `u5f-jest.log`).** Hijau sejak awal: 18 + 22 + 37 + 28 + 15 + 49 + 33 test di ketujuh file. Semua mutasi memerahkan test yang dituju, sebagai assertion. I2a juga memerahkan test lama "puts the earliest due first, then by name, and paid-off last"; sisanya hanya memerahkan test barunya. Hal BELUM TERBUKTI di I11 terjawab: tanpa `.sort`, urutan dari PGlite memang berbeda. prettier, eslint, dan typecheck exit 0. Full jest (satu run): exit 0, 131 suite, 1.438 test (1.423 + 15; I13 = 3 test), 59 s, 0 `console.error`.
+
+  **U5g. Budget (`test(budgets): …`; hanya test, tanpa perubahan kode).** Selesai bila: J1–J8 punya test yang merah di bawah mutasinya, dan full jest hijau. Kode di `features/budgets/`; test di `components/budget-dialogs.test.tsx`, kecuali J8.
+
+  | # | Kode | Kejadian → hasil | Mutasi |
+  |---|---|---|---|
+  | J1 | `budget-dialogs.tsx:34-35` | Buat budget → Tutup → tertutup, tanpa `POST`, fokus kembali ke tombolnya | `if (!open) close();` dihapus |
+  | J2 | `budget-dialogs.tsx:157-158` | "Hapus budget ini?" → Tutup → tertutup, tanpa `DELETE` | `if (!open) onClose();` dihapus |
+  | J3 | `budget-dialogs.tsx:80`, `budget-form.tsx:305-309` | kategori dipilih saat pemakaian belum terjawab → pratinjau `aria-busy` tanpa angka; setelah terjawab → 85.000 rupiah | a: `"error" : "loading"` → `"error" : "error"`; b: `spent === "loading"` → `false` |
+  | J4 | `budget-dialogs.tsx:80`, `budget-form.tsx:288-293` | pemakaian gagal (500) → "Pemakaian bulan ini gagal dimuat.", formulir tetap bisa dipakai | `"error" : "loading"` → `"loading" : "loading"` |
+  | J5 | `budget-dialogs.tsx:78` | kategori tanpa pengeluaran bulan ini → "0 rupiah" terpakai bulan ini | `row?.total ?? 0` → `row?.total ?? "error"` |
+  | J6 | `budget-dialogs.tsx:97-98` | hanya budget yang gagal dimuat → Coba lagi meminta budget sekali, kategori tidak; formulir tampil | a: baris `budgets.refetch()` dihapus; b: `if (categories.isError)` dihapus, refetch-nya tetap |
+  | J7 | `budget-form.tsx:127` | ubah budget yang sudah dihapus di tab lain (404) → alert "Data tidak ditemukan", dialog tetap terbuka | `else setFailure(…)` dihapus |
+  | J8 | `api/use-create-budget.ts:29` → `api/budget-queries.test.tsx` | Urungkan gagal (500) → "Coba lagi" → `POST` lagi dengan isi yang sama | retry → `() => {}` |
+
+  **Cek plan 27 Des, HEAD `43017df`** (U5g):
+
+  | # | Butir | Putusan |
+  |---|---|---|
+  | 1 | Status | OK: tree bersih, HEAD `43017df` = commit U5f |
+  | 2 | Klaim ke kode sekarang | OK: `budget-dialogs.tsx`, `budget-form.tsx`, `use-create-budget.ts` dan kedua file test dibaca utuh; semua baris cocok |
+  | 3 | Sampai yang dilihat pengguna | OK: teks, `aria-busy`, dan dialog di DOM. J6: halaman di belakang dialog memakai query yang sama dan juga punya "Coba lagi", jadi tombolnya dicari di dalam dialog |
+  | 4 | Konsisten | OK: empat baris budget di Hasil U4 = J1–J8 |
+  | 5 | Test berlabel | OK: penjaga dengan mutasi. J3 menahan jawaban pemakaian dan melepasnya di test yang sama. Harapan yang merah lewat penantian (J3, J4, J6, J7, J8) diberi `{ timeout: 1000 }` |
+  | 6 | Aturan keputusan | OK: sama dengan U5f (mutasi merah sebagai assertion; satu full jest) |
+  | 7 | Mandiri | OK |
+  | 8 | Ukuran | OK: 2 file test, satu area. **BELUM TERBUKTI:** dibukanya formulir memuat ulang query budget yang gagal (`retryOnMount`), jadi J6 menghitung permintaan sejak klik, bukan sejak awal |
+  | 9 | Teks segar | OK |
+
+  **Hasil U5g (27 Des; log `mut-u5g/`, `u5g-jest.log`).** Hijau sejak awal: `budget-dialogs.test.tsx` 32/32, `budget-queries.test.tsx` 10/10. Kesepuluh mutasi hanya memerahkan test barunya, sebagai assertion; di J6b permintaan yang tercatat menjadi `/api/categories` lalu `/api/budgets?month=2026-11`. prettier, eslint, dan typecheck exit 0. Full jest (satu run): exit 0, 131 suite, 1.446 test (1.438 + 8), 62 s, 0 `console.error`.
 
   **Catatan untuk U5d-2 (X5):** digantikan oleh "X5, usul putusan" di rincian U5d-2 di atas (27 Des: perilaku TanStack dibaca di `queryClient.ts:311-313`, dan pembuat kuncinya dicek).
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:

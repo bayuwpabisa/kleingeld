@@ -490,11 +490,60 @@ describe("Buat budget", () => {
     ).toBeInTheDocument();
   });
 
+  it("loads only the budgets again when only they failed", async () => {
+    const answer = fetchApi.getMockImplementation();
+    fetchApi.mockImplementation((path, init) => {
+      if (path.startsWith("/api/budgets")) {
+        return Promise.reject(
+          new ApiError({ status: 500, code: "unknown", message: "x" }),
+        );
+      }
+      return answer ? answer(path, init) : Promise.reject(new Error("none"));
+    });
+    setup();
+    await screen.findByText(
+      "Budget gagal dimuat. Periksa koneksi lalu coba lagi.",
+    );
+    await userEvent.click(headerButton());
+    const dialog = await screen.findByRole("dialog", { name: "Buat budget" });
+    // The page behind the dialog has a "Coba lagi" of its own.
+    const retry = await within(dialog).findByRole("button", {
+      name: "Coba lagi",
+    });
+
+    if (answer) fetchApi.mockImplementation(answer);
+    fetchApi.mockClear();
+    await userEvent.click(retry);
+
+    expect(
+      await within(dialog).findByRole(
+        "combobox",
+        { name: "Kategori" },
+        { timeout: 1000 },
+      ),
+    ).toBeInTheDocument();
+    expect(fetchApi.mock.calls.map(([path]) => path)).toStrictEqual([
+      "/api/budgets?month=2026-11",
+    ]);
+  });
+
   it("closes with Batal without saving", async () => {
     setup();
     const dialog = await openCreate();
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Batal" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(headerButton()).toHaveFocus();
+    expect(writes("POST")).toHaveLength(0);
+  });
+
+  it("closes with Tutup without saving", async () => {
+    setup();
+    const dialog = await openCreate();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Tutup" }),
     );
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -514,7 +563,120 @@ describe("Buat budget", () => {
   });
 });
 
+// "Pemakaian bulan ini" comes from its own request, so the form is usable
+// while that one is on its way or failed.
+describe("the spending under the limit of a new budget", () => {
+  function answerTotals(totalsAnswer: () => Promise<CategoryTotal[]>) {
+    const answer = fetchApi.getMockImplementation();
+    if (!answer) throw new Error("No API mock");
+    fetchApi.mockImplementation((path, init) =>
+      path.startsWith("/api/transactions/by-category")
+        ? totalsAnswer()
+        : answer(path, init),
+    );
+  }
+
+  /** The preview, with Hiburan chosen. */
+  async function previewOfHiburan() {
+    const dialog = await openCreate();
+    await userEvent.selectOptions(
+      await within(dialog).findByRole("combobox", { name: "Kategori" }),
+      "Hiburan",
+    );
+    return within(dialog).getByRole("region", { name: "Pemakaian bulan ini" });
+  }
+
+  it("shows a placeholder until it is known", async () => {
+    let release = () => {};
+    answerTotals(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(totals());
+        }),
+    );
+    setup();
+    const preview = await previewOfHiburan();
+
+    expect(within(preview).getByText("Hiburan").parentElement).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    expect(preview).not.toHaveTextContent("terpakai bulan ini");
+
+    act(() => release());
+    expect(
+      await within(preview).findByText("85.000 rupiah", undefined, {
+        timeout: 1000,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(preview).getByText("Hiburan").parentElement,
+    ).not.toHaveAttribute("aria-busy");
+  });
+
+  it("says so when it fails, and the budget can still be saved", async () => {
+    answerTotals(() =>
+      Promise.reject(
+        new ApiError({ status: 500, code: "unknown", message: "x" }),
+      ),
+    );
+    setup();
+    const preview = await previewOfHiburan();
+
+    expect(
+      await within(preview).findByText(
+        "Pemakaian bulan ini gagal dimuat.",
+        undefined,
+        { timeout: 1000 },
+      ),
+    ).toBeInTheDocument();
+
+    const dialog = screen.getByRole("dialog", { name: "Buat budget" });
+    await userEvent.type(limitField(dialog), "300000");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Simpan budget" }),
+    );
+    expect(await screen.findByText("Budget disimpan")).toBeInTheDocument();
+  });
+
+  it("is Rp0 for a category without expenses this month", async () => {
+    answerTotals(async () =>
+      totals().filter(({ category }) => category.id !== HIBURAN),
+    );
+    setup();
+    const preview = await previewOfHiburan();
+
+    expect(
+      await within(preview).findByText("0 rupiah", undefined, {
+        timeout: 1000,
+      }),
+    ).toBeInTheDocument();
+    expect(preview).toHaveTextContent("terpakai bulan ini");
+  });
+});
+
 describe("Atur budget", () => {
+  it("says why when the budget is gone, deleted in another tab", async () => {
+    setup();
+    const dialog = await openEdit("Makan");
+    fetchApi.mockRejectedValueOnce(
+      new ApiError({
+        status: 404,
+        code: "not_found",
+        message: "Data tidak ditemukan",
+      }),
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Simpan budget" }),
+    );
+
+    expect(
+      await within(dialog).findByRole("alert", undefined, { timeout: 1000 }),
+    ).toHaveTextContent("Data tidak ditemukan");
+    expect(writes("PATCH")).toHaveLength(1);
+    expect(screen.getByRole("dialog", { name: "Atur budget" })).toBe(dialog);
+  });
+
   it("changes the limit of a card", async () => {
     setup();
     const dialog = await openEdit("Makan");
@@ -663,6 +825,18 @@ describe("Atur budget", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(writes("DELETE")).toHaveLength(0);
+  });
+
+  it("keeps the budget when the confirmation is closed with Tutup", async () => {
+    setup();
+    const confirm = await openDelete("Makan");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Tutup" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(writes("DELETE")).toHaveLength(0);
+    expect(cardButton("Makan")).toBeInTheDocument();
   });
 });
 

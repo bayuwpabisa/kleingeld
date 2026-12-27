@@ -113,6 +113,30 @@ describe("useCreateBudget", () => {
     );
     expect(toast()?.actionLabel).toBeUndefined();
   });
+
+  it("sends the same budget again with Coba lagi when Urungkan fails", async () => {
+    fetchApi.mockRejectedValueOnce(serverError());
+    const { result, toast, store } = setup(() =>
+      useCreateBudget({ toastErrors: true }),
+    );
+
+    act(() => result.current.mutate(input));
+    await waitFor(() => expect(toast()?.actionLabel).toBe("Coba lagi"));
+
+    fetchApi.mockResolvedValueOnce(budget);
+    act(() => {
+      store.dispatch(runToastAction(toast()?.id ?? ""));
+    });
+
+    await waitFor(() => expect(fetchApi).toHaveBeenCalledTimes(2), {
+      timeout: 1000,
+    });
+    expect(fetchApi).toHaveBeenLastCalledWith("/api/budgets", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    await waitFor(() => expect(toast()?.message).toBe("Budget disimpan"));
+  });
 });
 
 describe("useUpdateBudget", () => {
