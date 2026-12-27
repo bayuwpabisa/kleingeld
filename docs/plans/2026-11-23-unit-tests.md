@@ -908,7 +908,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | **U5e-1** (selesai) | Tutup dan Batal → dialog tertutup, tanpa permintaan tulis | `test(transactions): close the dialogs without writing` |
   | **U5e-2** (selesai) | kerangka dan galat saat transaksi atau kategori dimuat | `test(transactions): cover loading and retrying the form` |
   | **U5e-3** (selesai) | `transaction-list.tsx:84`, `:188` (HTML server butuh `getServerSnapshot` di `test/url-navigation.ts`) | `test(transactions): cover the server's list and the phone retry` |
-  | U5e-4 | toolbar (`transaction-toolbar.tsx`, enam lokasi) | `test(transactions): cover the toolbar's remaining choices` |
+  | **U5e-4** (selesai) | toolbar (`transaction-toolbar.tsx`, enam lokasi) | `test(transactions): cover the toolbar's remaining choices` |
 
   **U5e-1 (hanya test, tanpa perubahan kode).** Selesai bila: E1–E4 punya test, setiap test merah di bawah mutasinya, dan full jest hijau.
 
@@ -1003,7 +1003,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | H2 | `:137-141` | Urutkan → "Nominal terkecil" → `setSort({ sort: "amount", order: "asc" })` | `if (choice) setSort(…)` dihapus |
   | H3 | `:156` | dari Pengeluaran ke "Semua" → `{ type: undefined }` | `value === "all" ? undefined : value` → `value === "all" ? "expense" : value` |
   | H4 | `:196` | `?q=kopi&page=3`, Enter tanpa mengubah teks → URL tetap (halaman 3) | `if (q === value) return;` dihapus |
-  | H5 | `:326` | `?from=…&to=…`, Dari dikosongkan → `?to=…` saja, Sampai tetap terisi | `next.from \|\| undefined` → `next.from` |
+  | H5 | `:326` | `?from=…&to=…`, Dari dikosongkan → `?to=…` saja, Sampai tetap terisi | `next.from \|\| undefined` → `next.from \|\| query.from` (diganti, lihat Catatan perbaikan) |
   | H6 | `:318` | rentang terbuka, URL berubah dari tempat lain menjadi hanya `to` → Dari kosong, Sampai berisi tanggal baru | `setDraft(…)` di `:318` dihapus |
 
   **Cek plan 27 Des, HEAD = commit U5e-2** (untuk U5e-3 dan U5e-4; sejak `c17c791` hanya file test yang berubah):
@@ -1021,6 +1021,8 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | 9 | Teks segar | OK |
 
   **Hasil U5e-3 (27 Des; log `mut-u5e3/`, `u5e3-jest.log`).** Hijau sejak awal: `transaction-list.test.tsx` 34/34; `renderToString` daftar lolos dengan `getServerSnapshot`, jadi hal BELUM TERBUKTI itu terbukti. Mutasi: G1 → hanya test HTML server yang merah (`data-testid="transaction-list"` ditemukan); G2 → hanya "shows an error with a way to try again" bagian HP yang merah (baris tidak muncul dalam 1 s). eslint, prettier, typecheck exit 0. Full jest (satu run): exit 0, 131 suite, 1.417 test (1.415 + 2), 71 s, 0 `console.error`.
+
+  **Hasil U5e-4 (27 Des; log `mut-u5e4/`, `mut-u5e4-b/`, `u5e4-jest.log`).** Hijau sejak awal: `transaction-toolbar.test.tsx` 24/24. Mutasi H1a, H1b, H2, H3, H4, H6 dan H5 (versi baru): masing-masing hanya memerahkan test barunya, sebagai assertion; H4 menjadi `?q=kopi` (halaman 3 hilang), H5 tetap `?from=2026-11-10&to=2026-11-20`. eslint dan typecheck exit 0. Full jest (satu run): exit 0, 131 suite, 1.423 test (1.417 + 6), 62 s, 0 `console.error`. `prettier --check` gagal di satu baris; dirapikan dengan `--write` **sesudah** full jest (diff hanya pemecahan baris), lalu file itu dijalankan ulang: 24/24. Mulai U5f, `--write` dijalankan sebelum semua cek.
 
   **Catatan untuk U5d-2 (X5):** digantikan oleh "X5, usul putusan" di rincian U5d-2 di atas (27 Des: perilaku TanStack dibaca di `queryClient.ts:311-313`, dan pembuat kuncinya dicek).
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
@@ -1113,3 +1115,4 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - **B1, rentang salah:** Hasil U4 menulis `transaction-dialogs.tsx:109-128`. Daftar celah U4 (`u4-gaps.txt`) hanya memuat cabang `if` di `:109` yang bernilai salah dan `:119-128`; `:110-117` sudah tercapai oleh "edits a row from its Ubah button". Barisnya dikoreksi, dan coverage satu file tidak perlu dijalankan lagi.
   - **B2, cara membuka:** rincian tidak menyebut cara membuka dialog tanpa isi cache. Ditulis di Cek plan.
   - **Urutan:** test F1–F4 kutulis dan kujalankan sebelum tabel Cek plan-nya masuk ke plan (kodenya sudah dibaca lebih dulu). Aturannya: tabel dulu, baru eksekusi. Mulai U5e-3 urutannya dibalik ke yang benar.
+- **27 Des, U5e-4, mutasi yang tidak terlihat:** mutasi H5 pertama (`next.from || undefined` → `next.from`) tetap hijau. Penyebabnya rancanganku: `toSearchParams` membuang nilai kosong (`list-query-url.ts:79`), jadi `""` dan `undefined` menghasilkan URL yang sama. Test-nya benar; mutasinya diganti dengan yang mengubah hasil di URL.

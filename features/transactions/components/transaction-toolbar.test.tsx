@@ -160,6 +160,16 @@ describe("search box", () => {
   });
 });
 
+it("stays on the same page when Enter sends an unchanged search", async () => {
+  const user = userEvent.setup();
+  renderWithUrl("/transactions?q=kopi&page=3");
+
+  await user.type(searchBox(), "{Enter}");
+
+  // A search sent again would go back to page 1.
+  expect(window.location.search).toBe("?q=kopi&page=3");
+});
+
 describe("period", () => {
   const month = recentMonths(todayInJakarta())[1];
   if (!month) throw new Error("no month");
@@ -212,6 +222,26 @@ describe("period", () => {
     expect(rangeFields()).not.toBeInTheDocument();
   });
 
+  it("keeps the end date when the start date is cleared", async () => {
+    const user = userEvent.setup();
+    renderWithUrl("/transactions?from=2026-11-10&to=2026-11-20");
+
+    await user.clear(screen.getByLabelText("Dari"));
+
+    expect(window.location.search).toBe("?to=2026-11-20");
+    expect(screen.getByLabelText("Dari")).toHaveValue("");
+    expect(screen.getByLabelText("Sampai")).toHaveValue("2026-11-20");
+  });
+
+  it("shows a range changed elsewhere (Back), also with only an end date", () => {
+    renderWithUrl("/transactions?from=2026-11-10&to=2026-11-20");
+
+    act(() => window.history.pushState(null, "", "?to=2026-11-15"));
+
+    expect(screen.getByLabelText("Dari")).toHaveValue("");
+    expect(screen.getByLabelText("Sampai")).toHaveValue("2026-11-15");
+  });
+
   it("explains a range that ends before it starts and does not apply it", async () => {
     const user = userEvent.setup();
     renderWithUrl("/transactions?from=2026-11-10");
@@ -249,6 +279,29 @@ describe("type and category", () => {
     expect(setFilters.mock.calls).toStrictEqual([[{ type: "income" }]]);
   });
 
+  it("shows every type again with Semua", async () => {
+    const user = userEvent.setup();
+    const { setFilters } = renderToolbar(query({ type: "expense" }));
+
+    await user.click(screen.getByRole("radio", { name: "Semua" }));
+
+    expect(setFilters.mock.calls).toStrictEqual([[{ type: undefined }]]);
+  });
+
+  it("filters by a category, and by none with Semua kategori", async () => {
+    const user = userEvent.setup();
+    const { setFilters, urlChanged } = renderToolbar(query());
+
+    await user.selectOptions(categoryChip(), "Makan");
+    urlChanged(query({ category: MAKAN }));
+    await user.selectOptions(categoryChip(), "Semua kategori");
+
+    expect(setFilters.mock.calls).toStrictEqual([
+      [{ category: MAKAN }],
+      [{ category: undefined }],
+    ]);
+  });
+
   it("offers the categories of the chosen type only", () => {
     renderToolbar(query({ type: "income" }));
     expect(
@@ -278,6 +331,20 @@ describe("type and category", () => {
     expect(categoryChip()).toHaveDisplayValue("Semua kategori");
     expect(categoryChip()).not.toHaveAttribute("data-active");
   });
+});
+
+it("sorts by the order picked in Urutkan", async () => {
+  const user = userEvent.setup();
+  const { setSort } = renderToolbar(query());
+
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Urutkan" }),
+    "Nominal terkecil",
+  );
+
+  expect(setSort.mock.calls).toStrictEqual([
+    [{ sort: "amount", order: "asc" }],
+  ]);
 });
 
 it("has no axe violations with every filter on and a range error", async () => {
