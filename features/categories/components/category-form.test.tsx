@@ -270,6 +270,20 @@ describe("Tambah kategori", () => {
     expect(addButton()).toHaveFocus();
   });
 
+  it("closes with Tutup without saving", async () => {
+    setup();
+    const dialog = await openCreate();
+
+    await userEvent.type(nameField(dialog), "Rumah");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Tutup" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(writes("POST")).toHaveLength(0);
+    expect(addButton()).toHaveFocus();
+  });
+
   it("has no axe violations", async () => {
     const { baseElement } = setup();
     await openCreate();
@@ -372,6 +386,27 @@ describe("Ubah kategori", () => {
         "Nama ini sudah dipakai kategori pengeluaran lain",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("says why when the category is gone, deleted in another tab", async () => {
+    setup();
+    const dialog = await openEdit("Makan");
+    fetchApi.mockRejectedValueOnce(
+      new ApiError({
+        status: 404,
+        code: "not_found",
+        message: "Data tidak ditemukan",
+      }),
+    );
+
+    await userEvent.type(nameField(dialog), " siang");
+    await userEvent.click(saveButton(dialog));
+
+    expect(
+      await within(dialog).findByRole("alert", undefined, { timeout: 1000 }),
+    ).toHaveTextContent("Data tidak ditemukan");
+    expect(writes("PATCH")).toHaveLength(1);
+    expect(screen.getByRole("dialog", { name: "Ubah kategori" })).toBe(dialog);
   });
 
   it("has no axe violations", async () => {

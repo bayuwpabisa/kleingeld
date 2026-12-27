@@ -112,6 +112,21 @@ describe("CategorySettings with the server's data", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("says so when there is no category of the open type", async () => {
+    renderHydrated([]);
+
+    expect(
+      within(card()).getByText("Belum ada kategori pengeluaran."),
+    ).toBeInTheDocument();
+    expect(within(card()).queryByRole("list")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("radio", { name: "Pemasukan" }));
+
+    expect(
+      within(card()).getByText("Belum ada kategori pemasukan."),
+    ).toBeInTheDocument();
+  });
+
   it("offers to add a category and to change or delete each one", () => {
     renderHydrated(CATEGORIES);
     expect(

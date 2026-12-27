@@ -651,7 +651,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | U5e | transaksi, komponen; dipecah U5e-1 … U5e-4. `transaction-list.tsx:84` butuh `getServerSnapshot` di `test/url-navigation.ts` (dicoba: "Missing getServerSnapshot") | `test(transactions): …` |
   | **U5f** (selesai) | tagihan, selain U5a | `test(bills): cover the remaining dialog, order and schema gaps` |
   | **U5g** (selesai) | budget | `test(budgets): cover the spending preview, retries and Tutup` |
-  | U5h | kategori | `test(categories): …` |
+  | **U5h** (selesai) | kategori | `test(categories): cover Tutup, refusals and an empty type` |
   | U5i | dashboard: tooltip dan kerangka | `test(dashboard): …` |
 
   **U5a. Fokus setelah angsuran terakhir dibayar (keputusan user 26 Des: diperbaiki di task ini).** Selesai bila: setelah angsuran terakhir dibayar untuk bulan selain bulan ini, fokus ada di nama tagihannya di "Cicilan"; P1a, P1b, dan P3 merah lalu hijau, dan cek mutasi sesuai; full jest hijau; cek browser lulus.
@@ -1086,6 +1086,33 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | 9 | Teks segar | OK |
 
   **Hasil U5g (27 Des; log `mut-u5g/`, `u5g-jest.log`).** Hijau sejak awal: `budget-dialogs.test.tsx` 32/32, `budget-queries.test.tsx` 10/10. Kesepuluh mutasi hanya memerahkan test barunya, sebagai assertion; di J6b permintaan yang tercatat menjadi `/api/categories` lalu `/api/budgets?month=2026-11`. prettier, eslint, dan typecheck exit 0. Full jest (satu run): exit 0, 131 suite, 1.446 test (1.438 + 8), 62 s, 0 `console.error`.
+
+  **U5h. Kategori (`test(categories): …`; hanya test, tanpa perubahan kode).** Selesai bila: K1–K6 punya test yang merah di bawah mutasinya, dan full jest hijau. Path di bawah `features/categories/components/`.
+
+  | # | Kode → file test | Kejadian → hasil | Mutasi |
+  |---|---|---|---|
+  | K1 | `category-form.tsx:67-68` → `category-form.test.tsx` | Tambah kategori → Tutup → tertutup, tanpa `POST`, fokus kembali ke tombolnya | `if (!open) close();` dihapus |
+  | K2 | `delete-category-dialog.tsx:36-37` → `delete-category-dialog.test.tsx` | "Hapus kategori ini?" → Tutup → tertutup, tanpa `DELETE` | `if (!open) closeDelete();` dihapus |
+  | K3 | `category-form.tsx:159` → `category-form.test.tsx` | ubah kategori yang sudah dihapus di tab lain (404) → alert "Data tidak ditemukan", dialog tetap terbuka | `else setFailure(…)` dihapus |
+  | K4 | `delete-category-dialog.tsx:63-66` → `delete-category-dialog.test.tsx` | `DELETE` dijawab 404 → alert dengan alasannya; pemakaian tetap diminta sekali | a: `if (error.status === 409)` dihapus, refetch-nya tetap; b: `else setFailure(…)` dihapus |
+  | K5 | `delete-category-dialog.tsx:203` → sama | kategori buatan sendiri → "Pengeluaran · Buatan sendiri" | `"Buatan sendiri"` → `"Bawaan"` |
+  | K6 | `category-settings.tsx:155` → `category-settings.test.tsx` | akun tanpa kategori → "Belum ada kategori pengeluaran."; tab Pemasukan → "Belum ada kategori pemasukan." | `ofType.length === 0` → `false` |
+
+  **Cek plan 27 Des, HEAD `c41923c`** (U5h):
+
+  | # | Butir | Putusan |
+  |---|---|---|
+  | 1 | Status | OK: tree bersih, HEAD `c41923c` = commit U5g |
+  | 2 | Klaim ke kode sekarang | OK: ketiga komponen, `use-delete-category.ts`, `refresh.ts`, dan ketiga file test dibaca utuh; semua baris cocok |
+  | 3 | Sampai yang dilihat pengguna | OK: teks dan dialog di DOM. K4: `useDeleteCategory` hanya memuat ulang di `onSuccess`, jadi permintaan pemakaian kedua hanya bisa datang dari `:63` |
+  | 4 | Konsisten | OK: dua baris kategori di Hasil U4 = K1–K6 |
+  | 5 | Test berlabel | OK: penjaga dengan mutasi; K3 dan K4 menunggu dengan `{ timeout: 1000 }` |
+  | 6 | Aturan keputusan | OK: sama dengan U5f |
+  | 7 | Mandiri | OK |
+  | 8 | Ukuran | OK: 3 file test, satu area, tidak ada yang BELUM TERBUKTI |
+  | 9 | Teks segar | OK |
+
+  **Hasil U5h (27 Des; log `mut-u5h/`, `u5h-jest.log`).** Hijau sejak awal: `category-form.test.tsx` 19/19, `delete-category-dialog.test.tsx` 18/18, `category-settings.test.tsx` 10/10. Ketujuh mutasi hanya memerahkan test barunya, sebagai assertion; di K4a pemakaian diminta dua kali. prettier, eslint, dan typecheck exit 0. Full jest (satu run): exit 0, 131 suite, 1.452 test (1.446 + 6), 64 s, 0 `console.error`.
 
   **Catatan untuk U5d-2 (X5):** digantikan oleh "X5, usul putusan" di rincian U5d-2 di atas (27 Des: perilaku TanStack dibaca di `queryClient.ts:311-313`, dan pembuat kuncinya dicek).
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
