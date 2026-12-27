@@ -1,6 +1,6 @@
 # Plan 23 Nov 2026 (dikerjakan mulai 21 Des): unit/component test, celah coverage, dua temuan C3
 
-Status 27 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. U5b (test bersama, tanpa perubahan kode) selesai 27 Des. U5c (`SignInOptionsFromUrl`) selesai 27 Des. U5d-1 (logika transaksi) dan U5d-2 (hook transaksi; satu putusan "test" pindah ke "bukan perilaku") selesai 27 Des. Berikutnya U5e-1, rinciannya menunggu review.
+Status 27 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. U5b (test bersama, tanpa perubahan kode) selesai 27 Des. U5c (`SignInOptionsFromUrl`) selesai 27 Des. U5d-1 (logika transaksi) dan U5d-2 (hook transaksi; satu putusan "test" pindah ke "bukan perilaku") selesai 27 Des. U5e-1 (dialog transaksi ditutup tanpa menulis) selesai 27 Des. Berikutnya U5e-2, rinciannya menunggu review.
 
 Format: klaim di Context memakai tabel dengan kolom bukti; hanya langkah berikutnya (dan langkah investigasi) ditulis detail; langkah lain dirinci setelah langkah sebelumnya selesai, lalu di-review bersama laporannya.
 
@@ -640,7 +640,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   **Bahan untuk U6:** `db/testing/test-db.ts` hanya dipakai test, jadi ikut dikecualikan bersama `app/dev/ui/*`, `db/seed.ts`, dan `db/load-env.ts`.
 
   **Belum diputuskan (dari U2b):** di 390, hapus di halaman ubah setelah mencari kembali ke `/transactions` tanpa `q` (`edit-transaction-screen.tsx:62`), sehingga pencariannya hilang dan fokus jatuh ke `body` sebelum Urungkan. Ini mengubah perilaku, bukan celah test, jadi tidak masuk U5. Usul: langkah sendiri setelah U5, bila user mau.
-- [ ] **U5. Test celah**, satu commit per area (U5a–U5d selesai; U5e-1 detail; lainnya dirinci satu per satu setelah bagian sebelumnya). Selesai bila: setiap baris berputusan "test" di Hasil U4 punya test dengan cek mutasi, dan pengukuran ulang dengan `u4-verdicts.mjs` tidak menyisakan celah berputusan "test".
+- [ ] **U5. Test celah**, satu commit per area (U5a–U5d dan U5e-1 selesai; U5e-2 detail; lainnya dirinci satu per satu setelah bagian sebelumnya). Selesai bila: setiap baris berputusan "test" di Hasil U4 punya test dengan cek mutasi, dan pengukuran ulang dengan `u4-verdicts.mjs` tidak menyisakan celah berputusan "test".
 
   | Bagian | Isi (tabel Hasil U4) | Commit |
   |---|---|---|
@@ -905,8 +905,8 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
 
   | Bagian | Isi (baris Hasil U4) | Commit |
   |---|---|---|
-  | U5e-1 | Tutup dan Batal → dialog tertutup, tanpa permintaan tulis | `test(transactions): …` |
-  | U5e-2 | kerangka dan galat saat transaksi atau kategori dimuat. Detail: setelah U5e-1 | `test(transactions): …` |
+  | **U5e-1** (selesai) | Tutup dan Batal → dialog tertutup, tanpa permintaan tulis | `test(transactions): close the dialogs without writing` |
+  | U5e-2 | kerangka dan galat saat transaksi atau kategori dimuat. (detail di bawah) | `test(transactions): …` |
   | U5e-3 | `transaction-list.tsx:84`, `:188` (HTML server butuh `getServerSnapshot` di `test/url-navigation.ts`). Detail: setelah U5e-2 | `test(transactions): …` |
   | U5e-4 | toolbar (`transaction-toolbar.tsx`, enam lokasi). Detail: setelah U5e-3 | `test(transactions): …` |
 
@@ -920,6 +920,51 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | E4 | `edit-transaction-screen.tsx:56` → `transaction-screens.test.tsx` | halaman ubah → Hapus → Batal → dialog tertutup, tetap di halaman ubah, tanpa `DELETE` | `setConfirmDelete(false)` → `() => {}` |
 
   Tombol Tutup dialog: `components/ui/dialog.tsx:100-101` (`aria-label="Tutup"` → `onOpenChange(false)`); Batal hapus: `delete-transaction-dialog.tsx` (tombol `secondary` → `onClose`). **BELUM TERBUKTI:** cara test yang ada memeriksa dialog tertutup (stub `<dialog>` di `jest.setup.ts`), dan fixture `transaction-screens.test.tsx` untuk halaman ubah; keduanya dibaca di Cek plan U5e-1.
+
+  Tambahan dari Cek plan 27 Des (A1, A3; A2 dibatalkan):
+  - **Dialog tertutup:** stub `jest.setup.ts:78-91` hanya mengubah atribut `open` dan mengirim `close`; `<dialog>` tanpa `open` tidak ada di pohon aksesibilitas, jadi `queryByRole("dialog")` kosong (preseden `transaction-dialogs.test.tsx:244`). Penutupan di sini sinkron (dispatch atau `setState`, lalu efek `dialog.close()` yang dijalankan `act` dari `userEvent`), sehingga diperiksa **langsung setelah klik, tanpa `waitFor`**: di bawah mutasi, merahnya assertion, bukan timeout.
+  - **Permintaan tulis:** `fetchApi.mock.calls` disaring ke `init?.method` selain GET; harus kosong. E1/E2 memakai API tiruan di `transaction-dialogs.test.tsx:67-134` dan `setup()` (`:138-146`); dialog hapus dibuka dari tombol baris "Hapus Makan siang" (`:277`). E2 juga memeriksa `transactionEditor.deleteId` null lewat `store` dari `renderWithProviders`.
+  - **E3:** `id` dikendalikan induk, jadi dialog tetap terbuka setelah Tutup; test hanya memeriksa `onClose` dipanggil sekali dan `onConfirm` tidak (`jest.fn()` di tempat `() => {}` pada `open()`, `delete-transaction-dialog.test.tsx:49-63`).
+  - **E4:** "tetap di halaman ubah" = `push` (`transaction-screens.test.tsx:30`) tidak dipanggil dan tombol "Hapus transaksi" masih ada; pola buka sama dengan "deletes after confirming in the sheet" (`:176-195`).
+
+  **Cek plan 27 Des, HEAD `8d7ea38`** (sebelum U5e-1; giliran yang sama dengan eksekusi, keputusan user 26 Des). Nomor A dijelaskan di Catatan perbaikan:
+
+  | # | Butir | Putusan |
+  |---|---|---|
+  | 1 | Status | OK: branch `test/unit-test-gaps`, tree bersih, HEAD `8d7ea38` = commit U5d-2; port 3000/3100 kosong; CPU 35%; `ListAgents`: 1 sesi lain (U5a), idle; 2 proses node proyek lain, sama dengan U5d-2 |
+  | 2 | Klaim ke kode sekarang | OK: `transaction-dialogs.tsx:40-41`, `:56`, `delete-transaction-dialog.tsx:36-37`, `edit-transaction-screen.tsx:56`, `dialog.tsx:100-101` cocok |
+  | 3 | Sampai yang dilihat pengguna | OK: dialog hilang dari pohon aksesibilitas, tidak ada permintaan tulis, halaman ubah tetap tampil |
+  | 4 | Konsisten | OK: baris pertama komponen transaksi di Hasil U4 punya 4 lokasi = E1–E4 |
+  | 5 | Test berlabel | OK: penjaga dengan mutasi. **Diperbaiki (A1):** tanpa `waitFor`, supaya merahnya terbaca. Tidak ada promise yang ditahan |
+  | 6 | Aturan keputusan | OK: sama dengan U5b |
+  | 7 | Mandiri | OK |
+  | 8 | Ukuran | OK: 3 file test, 0 file kode, satu commit; 0 hal BELUM TERBUKTI setelah A1 dan A3 |
+  | 9 | Teks segar | **diperbaiki (A3):** "tetap di halaman" pada E4 belum menyebut apa yang diperiksa; A2 dibatalkan (lihat Catatan perbaikan); baris status diganti setelah eksekusi |
+
+  **Hasil U5e-1 (27 Des; log `u5e1-green.txt`, `u5e1-m1.txt` … `u5e1-m4.txt`, `u5e1-jest-1.log` di scratchpad sesi `640723027584`).**
+  - **Hijau sejak awal:** ketiga file 35/35, tanpa `console.error`.
+  - **Mutasi**, masing-masing hanya memerahkan test barunya (34 lainnya hijau), semuanya sebagai assertion (tidak ada "Exceeded timeout"):
+
+    | # | Mutasi | Test merah |
+    |---|---|---|
+    | E1 | `onOpenChange` dialog tambah/ubah → `() => {}` | "closes the add dialog with Tutup, saving nothing" |
+    | E2 | `onClose` dialog hapus desktop → `() => {}` | "closes the delete question with Batal, deleting nothing" |
+    | E3 | `onOpenChange` `DeleteTransactionDialog` → `() => {}` | "asks to close with Tutup, without deleting" (Received number of calls: 0) |
+    | E4 | `onClose` di halaman ubah → `() => {}` | "stays on the page when the delete sheet is cancelled" |
+
+    Setelah setiap pemulihan, diff file kode kosong; `git status` akhir hanya memuat ketiga file test dan plan ini.
+  - `prettier --check` pertama gagal di dua file test (baris terlalu panjang). Dirapikan dengan `prettier --write`; diff sesudahnya hanya pemecahan baris. Lalu eslint `--max-warnings=0` dan typecheck exit 0. Full jest (`npm test`, satu run, sesudah prettier): exit 0, 131 suite, 1.411 test (1.407 + 4), 61 s, 0 `console.error`.
+
+  **U5e-2 (hanya test, tanpa perubahan kode).** Selesai bila: F1–F4 punya test, setiap test merah di bawah mutasinya, dan full jest hijau. Kode dibaca 27 Des di HEAD U5e-1.
+
+  | # | Kode → file test | Kejadian → hasil | Mutasi |
+  |---|---|---|---|
+  | F1 | `transaction-dialogs.tsx:128` › `EditForm` → `transaction-dialogs.test.tsx` | dialog ubah dibuka untuk transaksi yang belum ada di cache, `GET` ditahan → kerangka (`aria-busy="true"`, status "Memuat formulir…", `transaction-form-loader.tsx:43-45`) | `:128` → `return null` |
+  | F2 | `transaction-dialogs.tsx:119-126` → sama | `GET` transaksi gagal 500 → "Transaksi gagal dimuat. Periksa koneksi lalu coba lagi." → Coba lagi → `GET` kedua berhasil → formulir tampil | `onRetry` → `() => {}` |
+  | F3 | `edit-transaction-screen.tsx:87-94` → `transaction-screens.test.tsx` | halaman ubah, `GET` gagal 500 (bukan 404, yang punya cabang sendiri di `:71-86`) → pesan yang sama → Coba lagi → formulir | `onRetry` → `() => {}` |
+  | F4 | `transaction-form-loader.tsx:28-35` → `transaction-dialogs.test.tsx` (belum ada file test loader) | `GET /api/categories` gagal → "Kategori gagal dimuat. Periksa koneksi lalu coba lagi." → Coba lagi → formulir | `onRetry` → `() => {}` |
+
+  Coba lagi = tombol `ErrorState` (`components/ui/error-state.tsx:34-35`). Penantian hasil Coba lagi memakai `{ timeout: 1000 }` (pola Z2). F1 menahan `GET` dengan `deferred` dan **melepasnya di akhir test** (lalu menunggu formulir), supaya tidak ada pembaruan setelah test selesai. **BELUM TERBUKTI:** baris mana di `transaction-dialogs.tsx:109-128` yang belum tercapai (Hasil U4 menyebut seluruh rentang, padahal test "edits a row from its Ubah button" tampaknya melewati `:109-117`); dicek dengan coverage satu file di Cek plan U5e-2. Bila `:109-117` sudah tercapai, F1–F2 tetap, dan Hasil U4 dikoreksi.
 
   **Catatan untuk U5d-2 (X5):** digantikan oleh "X5, usul putusan" di rincian U5d-2 di atas (27 Des: perilaku TanStack dibaca di `queryClient.ts:311-313`, dan pembuat kuncinya dicek).
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
@@ -1004,3 +1049,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - **Z1, kode tidak dibaca sampai habis:** X8 menulis "tidak ada di daftar mana pun di cache", padahal `findCachedTransaction` membaca cache detail lebih dulu. Test dengan id yang ada di cache detail akan tetap mendapat Urungkan.
   - **Z2, pelajaran U5a terulang di rincian:** penantian X7 memakai batas bawaan yang sama dengan batas test. Diganti 1 s.
   - **Z3, syarat bukti kabur:** "test transaksi tetap hijau" tidak menyebut perintahnya. Ditulis: `npm test -- features/transactions`.
+- **27 Des, Cek plan U5e-1:** dua hal di rincian yang kutulis di giliran U5d-2, ditambah satu catatan yang kubatalkan:
+  - **A1, pola penantian:** rincian tidak menyebut cara memeriksa dialog tertutup. Dengan `waitFor` bawaan, mutasi akan merah sebagai timeout (pola Z2). Ditulis: periksa langsung setelah klik.
+  - **A2, catatan yang keliru (dibatalkan):** sempat kutulis bahwa E3 menjanjikan "dialog tertutup". Setelah tabel dibaca ulang, baris E3 sudah berbunyi "`onClose` dipanggil sekali, `onConfirm` tidak", jadi rinciannya benar. Yang ditambahkan hanya alasannya (dialog dikendalikan induk lewat `id`).
+  - **A3, hasil kabur:** "tetap di halaman ubah" pada E4 tidak menyebut apa yang diperiksa. Ditulis: `push` tidak dipanggil dan tombol "Hapus transaksi" masih ada.

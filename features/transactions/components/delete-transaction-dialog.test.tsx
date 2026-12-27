@@ -1,4 +1,5 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 
 import { apiFetch } from "@/lib/api/client";
@@ -63,6 +64,30 @@ async function open(transaction: TransactionDto) {
 }
 
 describe("DeleteTransactionDialog", () => {
+  // Whether it stays open is the caller's choice (`id`): it only says so.
+  it("asks to close with Tutup, without deleting", async () => {
+    fetchApi.mockResolvedValue(plain);
+    const onClose = jest.fn();
+    const onConfirm = jest.fn();
+    renderWithProviders(
+      <DeleteTransactionDialog
+        id={plain.id}
+        onClose={onClose}
+        onConfirm={onConfirm}
+      />,
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Hapus transaksi ini?",
+    });
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Tutup" }),
+    );
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it("says that the bill's month will be unpaid again", async () => {
     const { dialog } = await open(linked);
 

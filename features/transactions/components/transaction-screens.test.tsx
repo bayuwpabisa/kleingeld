@@ -195,6 +195,31 @@ describe("EditTransactionScreen", () => {
     );
   });
 
+  it("stays on the page when the delete sheet is cancelled", async () => {
+    renderWithProviders(<EditTransactionScreen />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Hapus transaksi" }),
+    );
+    const sheet = await screen.findByRole("dialog", {
+      name: "Hapus transaksi ini?",
+    });
+
+    await userEvent.click(within(sheet).getByRole("button", { name: "Batal" }));
+
+    expect(
+      screen.queryByRole("dialog", { name: "Hapus transaksi ini?" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Hapus transaksi" }),
+    ).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+    expect(
+      fetchApi.mock.calls.filter(
+        ([, init]) => (init?.method ?? "GET") !== "GET",
+      ),
+    ).toStrictEqual([]);
+  });
+
   // The delete question is a one-off: it must not greet the user again when
   // they come back to this transaction (Next keeps hidden pages' state).
   it("closes the delete sheet when the page is left", async () => {

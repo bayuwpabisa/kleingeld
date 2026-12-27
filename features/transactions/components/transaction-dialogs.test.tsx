@@ -148,6 +148,10 @@ function setup() {
 
 const table = () => screen.getByRole("table", { name: "Daftar transaksi" });
 
+/** The API calls that would change something on the server. */
+const writes = () =>
+  fetchApi.mock.calls.filter(([, init]) => (init?.method ?? "GET") !== "GET");
+
 /** Three rows, newest first: Pertama, Kedua, Ketiga. */
 function threeRows() {
   server = ["Pertama", "Kedua", "Ketiga"].map((note, index) =>
@@ -245,6 +249,45 @@ describe("transaction dialogs (desktop)", () => {
     );
     expect(within(table()).getByText("Kopi")).toBeInTheDocument();
     expect(await screen.findByText("Transaksi disimpan")).toBeInTheDocument();
+  });
+
+  // Checked right after the click, not with waitFor: closing is immediate,
+  // and a dialog that stays then fails as itself, not as a timeout.
+  it("closes the add dialog with Tutup, saving nothing", async () => {
+    const { store } = setup();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Tambah transaksi" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Tambah transaksi",
+    });
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Tutup" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(store.getState().transactionEditor.editor.mode).toBe("closed");
+    expect(writes()).toStrictEqual([]);
+  });
+
+  it("closes the delete question with Batal, deleting nothing", async () => {
+    const { store } = setup();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Hapus Makan siang" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Hapus transaksi ini?",
+    });
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Batal" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(store.getState().transactionEditor.deleteId).toBeNull();
+    expect(writes()).toStrictEqual([]);
+    expect(within(table()).getByText("Makan siang")).toBeInTheDocument();
   });
 
   it("edits a row from its Ubah button", async () => {
