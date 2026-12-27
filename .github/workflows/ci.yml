@@ -45,8 +45,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # With coverage: also fails below the limits in jest.config.mjs.
       - name: Test
-        run: npm test -- --ci
+        run: npm run test:coverage -- --ci
 
       - name: Format
         run: npm run format:check

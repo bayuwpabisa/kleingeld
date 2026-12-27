@@ -1,6 +1,6 @@
 # Plan 23 Nov 2026 (dikerjakan mulai 21 Des): unit/component test, celah coverage, dua temuan C3
 
-Status 27 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. U5b (test bersama, tanpa perubahan kode) selesai 27 Des. U5c (`SignInOptionsFromUrl`) selesai 27 Des. U5d-1 (logika transaksi) dan U5d-2 (hook transaksi; satu putusan "test" pindah ke "bukan perilaku") selesai 27 Des. U5e (komponen transaksi), U5f (tagihan), U5g (budget), U5h (kategori), dan U5i (dashboard) selesai 27 Des. **U5 selesai 27 Des:** pengukuran ulang tidak menyisakan celah berputusan "test". Berikutnya U6; rinciannya belum ditulis.
+Status 27 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. U5b (test bersama, tanpa perubahan kode) selesai 27 Des. U5c (`SignInOptionsFromUrl`) selesai 27 Des. U5d-1 (logika transaksi) dan U5d-2 (hook transaksi; satu putusan "test" pindah ke "bukan perilaku") selesai 27 Des. U5e (komponen transaksi), U5f (tagihan), U5g (budget), U5h (kategori), dan U5i (dashboard) selesai 27 Des. **U5 selesai 27 Des:** pengukuran ulang tidak menyisakan celah berputusan "test". U6 (batas coverage di CI) selesai 27 Des; coverage di mesin CI sendiri baru terbukti di PR. Berikutnya U7; rinciannya belum ditulis.
 
 Format: klaim di Context memakai tabel dengan kolom bukti; hanya langkah berikutnya (dan langkah investigasi) ditulis detail; langkah lain dirinci setelah langkah sebelumnya selesai, lalu di-review bersama laporannya.
 
@@ -16,7 +16,7 @@ Full jest dengan coverage, `collectCoverageFrom` = `app`, `components`, `feature
 | 1.350 test, 1.347 lulus, 3 gagal, waktu 96 s | `cov-run.log`: "Tests: 3 failed, 1347 passed, 1350 total" |
 | Ketiga yang gagal adalah test grafik, "Exceeded timeout of 20000 ms" (`CHART_LOAD_TIMEOUT`), bukan assertion; file-nya 31–33 s | `cov-run.log`: FAIL `monthly-trend-loading` (31,5 s), `category-breakdown` (33,0 s), `monthly-trend` (33,0 s) |
 | Penyebab timeout = instrumentasi coverage | **Tidak terbukti (U0):** run pertama hari itu, **tanpa** coverage (N1), juga timeout (20,9 s); lima run berikutnya, dengan dan tanpa coverage, semuanya 1,2–2,3 s. Putusan menurut aturan U0: "dekat batas walau tanpa coverage". |
-| Run pertama dalam satu kondisi (cache dingin) yang lambat | **BELUM TERBUKTI.** Hanya dua titik data: N1 hari ini dan gap check kemarin (run coverage pertama). → bahan U6 |
+| Run pertama dalam satu kondisi (cache dingin) yang lambat | Lima titik data: gap check (run coverage pertama), N1 di U0, dan run 1 di U2b, U2c-1, dan U3-1 (ketiganya habis waktu 20 s, tanpa coverage). Cache Jest sebagai penyebab: **gugur** (Cek plan U6, 27 Des). Penyebab sebenarnya **BELUM TERBUKTI** |
 
 ### Per file (S / B / F / L %, dari `coverage-summary.json`)
 | File | Jenis | Bukti jenis | Coverage | Putusan |
@@ -1164,12 +1164,135 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - Tiga cabang "e2e" ikut tertutup (`providers.tsx:36`, `:38`, `query-client.ts:39`), karena test HTML server dari U5e-3 memakai `<Providers>` asli (`transaction-list.test.tsx:153`). Yang tertutup hanya nilai bawaannya; alur `/login?next=` (`query-client.ts:21-24`) tetap bahan e2e.
 
   **Catatan untuk U5d-2 (X5):** digantikan oleh "X5, usul putusan" di rincian U5d-2 di atas (27 Des: perilaku TanStack dibaca di `queryClient.ts:311-313`, dan pembuat kuncinya dicek).
-- [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
-  - hasil U0: timeout bukan karena coverage, tapi run pertama mencapai 19–21 s dengan batas 20 s. Yang perlu diputuskan bersama user: apakah dugaan "cache dingin" dibuktikan dulu (mis. dua run berturut-turut setelah cache Jest dibersihkan), dan bagaimana CI, yang selalu dingin, diperlakukan;
-  - pilihan provider (`v8` vs babel diukur, dan angka batas diukur dengan provider yang dipilih);
-  - cek mutasi batas dengan menghapus test salah satu file inti, dengan penurunan yang diharapkan dicatat sebelumnya;
-  - `db/index.ts` tetap dihitung (kode app), atau dikecualikan dengan alasan tertulis, diputuskan bersama user.
-- [ ] **U7. Dokumen, cek akhir, push.** Selesai bila: AGENTS.md (perintah coverage, batas, kapan menaikkannya), README (jumlah test, coverage) diperbarui; typegen, tsc, eslint, prettier, full jest 2×, `test:coverage` 1×, build env dummy CI, dan `npm run lighthouse` semuanya exit 0; self-review `git diff develop...HEAD`; push setelah konfirmasi. Detail: setelah U6.
+- [x] **U6. Batas coverage di CI** (selesai 27 Des; "Hasil U6" di akhir bagian ini). Satu bagian, satu commit: `ci: fail when test coverage drops`. Selesai bila: langkah Test di CI menjalankan test sekali dengan coverage; perintah yang sama gagal di lokal bila angka global atau angka salah satu file logika inti turun (G1, G2); dan full run dengan batas itu hijau. Bukti di CI sendiri baru ada di PR (U7).
+
+  **Keputusan user (27 Des):**
+  - **Provider: babel** (bawaan Jest). Angka dan putusan U4/U5 tetap berlaku.
+  - **`db/index.ts` tetap dihitung**, walau 0%.
+  - **Test grafik diukur dulu** dengan cache kosong dan coverage; batas 20 s hanya dinaikkan bila aturan di langkah 2 memintanya.
+
+  **Fakta (dicek 27 Des, HEAD `7adff90`):**
+
+  | Klaim | Bukti | Putusan |
+  |---|---|---|
+  | CI selalu mulai tanpa cache Jest | `ci.yml` hanya menyimpan cache npm (`:29`) dan `.next/cache` (`:31-37`); cache Jest ada di folder temp (`jest --showConfig` › `cacheDirectory`) | terbukti |
+  | Cache dingin **tanpa** coverage tidak membuat CI gagal | API publik GitHub: 78 run sejak 4 Nov, 78 `success`, tidak ada `run_attempt` > 1; 26 di antaranya sejak 1 Des. Langkah Test di 14 run terakhir 62–87 s, seluruh job 201–270 s (batas 20 menit) | terbukti |
+  | Di laptop, batas 20 s sudah pernah terlewati **tanpa** coverage | run 1 di U2b, U2c-1, dan U3-1: test pertama `monthly-trend` (tiga kali) dan `category-breakdown` (dua kali) habis waktu; run 2 selalu hijau | terbukti terjadi; penyebabnya **BELUM TERBUKTI** (bukan coverage, bukan cache Jest) |
+  | Test grafik dengan cache Jest kosong **dan** coverage jauh di bawah 20 s | tabel "Cache Jest" di bawah: tiga pengukuran, paling lama 1,9 s | terbukti di laptop |
+  | Lambatnya run pertama disebabkan cache Jest yang kosong | tabel yang sama: lambat dengan cache terisi, cepat dengan cache kosong | **gugur** |
+  | Angka coverage sama dari run ke run | C1, C2, C3 di U0: 4.059/4.484 di ketiganya | terbukti di laptop |
+  | File yang punya batas sendiri **keluar** dari hitungan global | `@jest/reporters` 30.5.2 `build/index.js:453-463` (awalan path `:430`) | terbukti; batas global dihitung tanpa keenam file inti |
+  | Batas per file bekerja di Windows, dari `C:\` maupun `c:\` | pencocokannya memakai awalan path yang peka huruf (`:430`), jadi dicoba: `u6-probe.ps1`, run `upper` dan `lower` memberi tujuh pesan yang sama | terbukti |
+  | File inti yang dipindah atau salah ketik ketahuan | run `typo`: "Coverage data for lib/not-there.ts was not found.", exit 1 | terbukti |
+  | Batas hanya diperiksa bila coverage aktif | `:384-388` ada di `CoverageReporter`; `npm test` biasa tidak mengaktifkannya | menurut kode; dicek di G0b |
+  | v8 menghitung lebih longgar | run `v8`: `lib/date.ts` cabang 100% (babel 61,53% dengan test yang sama), karena default destrukturisasi tidak dihitung | terbukti untuk keenam file inti; selisih waktunya di full run **belum dicek**, dan tidak diperlukan karena babel dipilih |
+  | `proxy.ts` kode app dan punya test, tetapi di luar pola coverage U0–U5 | `git ls-files`; pola lama hanya enam folder | ditambahkan ke pola di U6. Pola baru cocok dengan 221 file, dan laporan akan memuat 220: `db/types.ts` hanya berisi tipe |
+  | Laporan HTML akan ikut di-lint | `eslint.config.mjs` tidak mengecualikan `coverage/` | menurut kode, belum dicek dengan run; dihindari dengan reporter yang tidak menulis file |
+
+  **Cache Jest** (skrip baca-saja `u6-old-runs.mjs`: laporan JSON dan log lama, dicocokkan dengan waktu pembuatan file di folder cache Jest):
+
+  | Run | Coverage | File cache baru selama run | Test grafik |
+  |---|---|---|---|
+  | U0 N1, 21 Des 19.21 | tidak | **0** (cache terisi) | **19,4–20,9 s**, 1 gagal |
+  | U2b run 1, 22 Des 10.59 | tidak | 6 | gagal di 20 s |
+  | U2c-1 run 1, 24 Des 11.05 | tidak | 12 | gagal di 20 s |
+  | U3-1 run 1, 26 Des 20.01 | tidak | 4 | gagal di 20 s |
+  | U0 C1, 21 Des 19.23 | ya | 814; folder cache dibuat saat run mulai | 1,1–1,6 s |
+  | U4, 26 Des 20.20 (dua shard bersamaan) | ya | 2.468; folder baru | 1,5–1,9 s |
+  | Ukur ulang U5, 27 Des 21.11 (dua shard bersamaan) | ya | 2.530; folder baru | 1,4–1,7 s |
+
+  Yang tersisa sebagai dugaan adalah cache file OS atau beban lain; tidak dikejar di U6, karena CI belum pernah gagal karenanya. Sikap sementara di laptop: aturan yang sudah ada (ulang sekali dengan log baru). Bila user ingin menutupnya, itu langkah sendiri.
+
+  Angka sekarang (dari coverage U5, `u6-numbers.mjs`; belum termasuk `proxy.ts`):
+
+  | | Statements | Branches | Functions | Lines |
+  |---|---|---|---|---|
+  | Semua, pola lama (225 file) | 91,96 | 93,63 | 94,9 | 92,25 |
+  | Setelah enam file bukan kode app dikeluarkan (219) | 92,9 | 93,77 | 96 | 93,27 |
+  | **Global menurut Jest: tanpa enam file inti (213)** | 92,44 (3.877/4.194) | 94,26 (1.743/1.849) | 95,78 (1.000/1.044) | 92,85 (3.481/3.749) |
+  | `lib/money.ts`, `budget-status.ts` | 100 | 100 | 100 | 100 |
+  | `lib/date.ts` | 100 | 69,23 (9/13) | 100 | 100 |
+  | `bill-schedule.ts` | 100 | 92,72 (51/55) | 100 | 100 |
+  | `bill-overview.ts` | 100 | 94,44 (34/36) | 100 | 100 |
+  | `periods.ts` | 100 | 78,72 (37/47) | 100 | 100 |
+
+  Cabang yang belum 100% di file inti semuanya "bukan perilaku" (Hasil U4 dan U5), jadi batasnya angka sekarang, bukan 100.
+
+  **Langkah** (satu giliran, lalu berhenti sebelum U7):
+  1. **Sebelum mulai:** `git status`, port 3000/3100, proses node, `ListAgents`; beban CPU dicatat sebelum setiap full run. Tidak ada pekerjaan berat lain.
+  2. **Config tanpa batas, lalu ukur sekali.** `collectCoverageFrom`, `coverageReporters`, dan skrip `test:coverage` ditulis dulu. Lalu satu full run dengan cache Jest kosong: `npm run test:coverage -- --ci --cacheDirectory=$S/u6-cache-1 --coverageDirectory=$S/u6-cov --coverageReporters=json --coverageReporters=text-summary --json --outputFile=$S/u6-measure.json` (`$S` = folder scratchpad di akhir bagian ini). `--coverageDirectory` wajib, supaya reporter `json` tidak menulis ke `coverage/` di repo. Cache Jest milik user tidak dihapus. Angka global tanpa file inti dihitung dengan `u6-numbers.mjs` yang sumbernya diganti ke `$S/u6-cov/coverage-final.json`. Aturan (ditulis sebelum mengukur):
+     - **Sah** bila 131 suite dan 1.458 test berjalan, 0 `console.error`, laporan memuat 220 file, dan tidak ada kegagalan selain timeout test grafik. Kegagalan lain → berhenti dan lapor.
+     - **Test grafik**, dari durasi terlama di keempat file yang memakai `CHART_LOAD_TIMEOUT` (`monthly-trend`, `monthly-trend-loading`, `category-breakdown`, `category-breakdown-loading`): ≤ 10 s → tetap 20 s. Di atas 10 s dan lulus → 3 × durasi terlama, dibulatkan ke atas ke kelipatan 10 s, paling tinggi 60 s. Ada yang timeout → 60 s, lalu satu run lagi dengan cache kosong: harus lulus dengan durasi ≤ 30 s; kalau tidak, berhenti dan lapor.
+     - Batasan: ini meniru cache Jest yang kosong, bukan mesin CI.
+  3. **Batas** ditulis dari angka itu; `ci.yml` diubah.
+  4. **Cek** G0a, G0b, G1, G2, lalu lint, prettier, typecheck, dan commit.
+
+  | File | Perubahan |
+  |---|---|
+  | `jest.config.mjs` | `collectCoverageFrom`: `{app,components,features,lib,schemas,db}/**/*.{ts,tsx}` dan `proxy.ts`, tanpa `*.test.*`, `app/dev/**`, `db/testing/**`, `db/seed.ts`, `db/load-env.ts`, dengan alasan tiap pengecualian di komentar (`db/migrations/` tidak berisi file `.ts`, jadi tidak perlu disebut). `coverageReporters`: `["text", { skipFull: true }]` dan `text-summary`: log CI memuat total dan baris yang belum tercakup, tanpa file di `coverage/`. `coverageThreshold`: tabel di bawah |
+  | `package.json:14` | skrip baru `"test:coverage": "npm test -- --coverage"`; `npm test` tidak berubah, jadi run harian tetap cepat |
+  | `.github/workflows/ci.yml:49` | `npm test -- --ci` → `npm run test:coverage -- --ci`; test tetap berjalan sekali |
+  | `test/timeouts.ts:9` | hanya bila aturan di langkah 2 memintanya, termasuk komentarnya |
+  | Tidak berubah | file app, file test, `maxWorkers`, urutan langkah CI. Dokumen (AGENTS, README, CONTRIBUTING) di U7 |
+
+  Batas = angka hasil langkah 2 **dibulatkan ke bawah** ke bilangan bulat. Dengan angka sekarang (tanpa `proxy.ts`):
+
+  | Batas | S | B | F | L | Kelonggaran |
+  |---|---|---|---|---|---|
+  | global | 92 | 94 | 95 | 92 | boleh hilang 18 S, 4 B, 8 F, 31 L; atau kode baru tanpa test sampai 20 S, 5 B, 8 F, 34 L |
+  | `lib/money.ts`, `budget-status.ts` | 100 | 100 | 100 | 100 | tidak ada |
+  | `lib/date.ts` | 100 | 69 | 100 | 100 | tidak ada: hilang satu cabang → 61,53 |
+  | `bill-schedule.ts` | 100 | 92 | 100 | 100 | tidak ada: 90,9 |
+  | `bill-overview.ts` | 100 | 94 | 100 | 100 | tidak ada: 91,66 |
+  | `periods.ts` | 100 | 78 | 100 | 100 | tidak ada: 76,59 |
+
+  Konsekuensi yang disengaja: Server Component baru tanpa test unit (dicakup Cypress) memakan kelonggaran global. Bila batas global gagal karena itu, angkanya diturunkan di commit yang sama dengan alasan tertulis; bukan dengan mengecualikan filenya. Aturan ini masuk AGENTS.md di U7.
+
+  Cek mutasi batas (mengganti usul lama "hapus test file inti": menambah kode tanpa test menguji hal yang sama dan tidak menyentuh file test):
+
+  | # | Cek | Harapan (ditulis sebelum dijalankan) |
+  |---|---|---|
+  | G0a | `npm run test:coverage -- --ci` utuh | exit 0, 131 suite, 1.458 test, 0 `console.error`, tidak ada baris "Jest: Coverage…"; ringkasannya sama persis dengan langkah 2 (yang tercakup dan totalnya). Ini juga full jest untuk commit ini |
+  | G0b | `npm test -- lib/money.test.ts` | exit 0, tanpa tabel coverage dan tanpa pesan batas |
+  | G1 | kontrol, lalu mutasi: fungsi baru tanpa test di akhir `lib/money.ts` (`export function untested(amount: number) { return amount + 1; }`); keduanya hanya menjalankan `lib/money.test.ts` lewat `test:coverage` | kontrol: exit 1 karena file lain tidak dijalankan, tetapi **tanpa** pesan untuk `lib/money.ts`. Mutasi: ada pesan `Coverage for functions (66.66%) does not meet "lib/money.ts" threshold (100%)` (2 dari 3 fungsi) dan pesan statements 83.33% (10 dari 12: isi fungsi dan getter ekspornya). Berkas dipulihkan; `git diff --exit-code lib/money.ts` exit 0. Mutasi di file asli, bukan di memori (cara U5), supaya yang diuji config dan skrip yang sebenarnya |
+  | G2 | `test:coverage` utuh tanpa test di `features/transactions/components/` (9 suite), lewat `--testPathIgnorePatterns node_modules/ .next/ features/transactions/components/` di akhir perintah: nilai CLI mengganti pola config, dan tanpa `/` di depan supaya Git Bash tidak mengubahnya menjadi path Windows | 122 suite, semuanya lulus, tetapi exit 1 dengan pesan `"global" threshold` untuk branches, dan mungkin juga yang lain. Folder itu memuat 400 S, 255 B, 108 F; yang boleh hilang hanya sekitar 4 B. Bila tidak ada pesan global → isi folder itu ternyata tercakup dari test lain: cek diulang dengan folder lain, batas tidak diubah |
+
+  G0a dan G2 menjalankan hampir seluruh suite, jadi keduanya berurutan; lint, prettier, dan typecheck berjalan bersamaan. Bila G0a gagal hanya karena batas → angkanya dibandingkan dengan langkah 2 dulu, batas tidak langsung diturunkan. Ringkasannya berbeda dari langkah 2 → cari filenya dulu, tanpa commit. Bila hanya timeout di file yang tidak disentuh → diulang sekali dengan log baru; gagal lagi → berhenti, tanpa commit.
+
+  **Belum bisa dibuktikan di U6:** coverage di mesin CI (Linux, cache dingin). Dicek di PR: job hijau, angkanya sama dengan lokal, lama langkah Test dicatat (sekarang 62–87 s; di laptop coverage menambah sekitar 29%). Test grafik timeout di CI → `CHART_LOAD_TIMEOUT` dinaikkan ke 60 s, bukan batas coverage yang diubah.
+
+  Skrip dan log ada di `C:/Users/BayuWP/AppData/Local/Temp/claude/s/087486063764/scratchpad/` (dicek ada, 27 Des): `u6-numbers.mjs`, `u6-old-runs.mjs`, `u6-probe.ps1` (`u6-probe-*.log`), `jest.u6.config.mjs`, `ci-times.mjs`. Bila folder itu hilang, hanya `u6-numbers.mjs` yang perlu ditulis ulang; semua angka yang dipakai sudah tertulis di atas.
+
+  **Cek plan 27 Des, HEAD `7adff90`:**
+
+  | # | Butir | Putusan |
+  |---|---|---|
+  | 1 | Status = kenyataan | OK: branch `test/unit-test-gaps`, U0–U5 tercentang, commit terakhir cocok; hanya file plan ini yang berubah dan belum di-commit |
+  | 2 | Klaim dicek ulang | diperbaiki: baris cache di `ci.yml` salah kutip dan cache npm tidak disebut. Yang lain cocok: `ci.yml:49`, `package.json:14`, `timeouts.ts:9` (dipakai empat file test), kode batas Jest 30.5.2, `CONTRIBUTING.md:109` dan `:118`; riwayat CI diambil ulang (78 run, 0 gagal). Jest tidak dijalankan |
+  | 3 | Sampai yang dilihat pengguna | OK, di sini "pengguna" = pembaca log CI: pesan `Jest: Coverage for … does not meet …` dan exit 1, terlihat di probe |
+  | 4 | Konsisten, angka dihitung ulang | diperbaiki: 221 file cocok dengan pola, laporan memuat 220 (`db/types.ts`). Angka global, file inti, dan kelonggaran dihitung ulang dan sama |
+  | 5 | Test berlabel | OK: tidak ada test baru; G1 dan G2 adalah mutasinya |
+  | 6 | Aturan keputusan | diperbaiki: U6-0 membedakan penyebab dari "run 1 = Jest pertama di sesi itu", padahal U3-1 gagal setelah test lain dan build; pembeda itu dihapus. G2 kini punya angka harapan dan tindakan bila gagal |
+  | 7 | Mandiri | diperbaiki: path lengkap scratchpad, perintah ukur lengkap, dan `--coverageDirectory` (tanpanya laporan ditulis ke `coverage/` di repo) |
+  | 8 | Ukuran | diperbaiki: U6-0 dan U6-1 digabung. Alasan pemisahannya hilang karena dugaan cache Jest sudah terjawab data lama. Pengukuran yang diminta user tetap dijalankan sekali; run keduanya digantikan G0a. Sisanya satu commit, 3–4 file |
+  | 9 | Teks segar | diperbaiki: baris status, judul U6, dan baris Context |
+
+  **Hasil U6 (27 Des):**
+  - **Pemeriksaan awal:** tree bersih selain plan ini, port 3000/3100 kosong, tidak ada proses node, dua sesi Kleingeld lain diam, CPU 31%, memori bebas 7,3 GB.
+  - **Pengukuran** (cache Jest kosong, coverage, tanpa batas; `u6-measure.log`): exit 0, 75 s, 131 suite, 1.458 test, 0 `console.error`, laporan memuat 220 file. Test grafik 1,2–1,6 s → `CHART_LOAD_TIMEOUT` **tetap 20 s**.
+  - **Angka akhir, termasuk `proxy.ts`:** semua file 92,91 / 93,77 / 96 / 93,28 (S/B/F/L). Global menurut Jest (214 file): S 92,46 (3.888/4.205), B 94,27 (1.745/1.851), F 95,78 (1.001/1.045), L 92,86 (3.490/3.758). File inti tidak berubah. Batasnya sama dengan tabel di atas; kelonggaran global menjadi 19 S, 5 B, 8 F, 32 L yang boleh hilang, atau 21 S, 5 B, 8 F, 35 L kode baru tanpa test.
+  - Cabang yang belum tercakup di file inti (20 buah, dicetak dari laporan) semuanya nilai cadangan demi tipe: `[year = 0, monthNumber = 1]` dan `?? ""`.
+
+  | # | Hasil |
+  |---|---|
+  | G0a | exit 0, 68 s, 131 suite, 1.458 test, 0 `console.error`, tidak ada pesan batas; ringkasannya sama persis dengan pengukuran; tidak ada folder `coverage/` |
+  | G0b | exit 0, 8 test, tanpa keluaran coverage |
+  | G1 | kontrol: exit 1, 0 pesan untuk `lib/money.ts`. Mutasi: exit 1, functions 66,66% dan statements 83,33% seperti harapan, ditambah lines 81,81%. File dipulihkan, `git diff --exit-code` exit 0 |
+  | G2 | exit 1, 66 s; 122 suite dan 1.327 test lulus. Keempat batas global gagal (S 85,08, B 81,9, F 87,27, L 85,36). Batas per file ikut menangkap satu cabang yang hilang di `lib/date.ts` (61,53) dan `periods.ts` (76,59), sama dengan hitungan di tabel batas |
+
+  - lint, prettier, dan typecheck exit 0.
+  - **Tersisa untuk PR (U7):** coverage di mesin CI, seperti tertulis di atas.
+- [ ] **U7. Dokumen, cek akhir, push.** Selesai bila: AGENTS.md (perintah coverage, batas, kapan menaikkan atau menurunkannya, dan bahwa `test:coverage` untuk sebagian test selalu gagal di batas), README (jumlah test, coverage), dan CONTRIBUTING.md (`:109` daftar langkah CI, `:118` perintah lokal) diperbarui; typegen, tsc, eslint, prettier, full jest 2×, `test:coverage` 1×, build env dummy CI, dan `npm run lighthouse` semuanya exit 0; self-review `git diff develop...HEAD`; push setelah konfirmasi. Detail: setelah U6.
 
 ## Verifikasi
 - Setiap test baru: merah di bawah mutasinya, lalu hijau; full jest 2× hijau, 0 `console.error`.
@@ -1257,3 +1380,5 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
 - **27 Des, U5e-4, mutasi yang tidak terlihat:** mutasi H5 pertama (`next.from || undefined` → `next.from`) tetap hijau. Penyebabnya rancanganku: `toSearchParams` membuang nilai kosong (`list-query-url.ts:79`), jadi `""` dan `undefined` menghasilkan URL yang sama. Test-nya benar; mutasinya diganti dengan yang mengubah hasil di URL.
 - **27 Des, U5e-3 dan U5f, assertion yang salah tulis:** dua assertion yang kutulis tidak memeriksa apa pun: `toBeInTheDocument;` tanpa dipanggil (U5e-3), dan `not.toHaveTextContent?.(…)` (U5f, `pay-bill-dialog.test.tsx`). Keduanya tertangkap saat kubaca ulang, sebelum run pertama, dan diganti dengan pemeriksaan yang benar. Mutasi di U5e-3 dan U5f dijalankan sesudahnya.
 - **27 Des, pengukuran ulang U5, aturan yang basi:** aturanku menulis bahwa putusan hanya berubah di satu tempat (`optimistic.ts`). Kenyataannya nomor baris di `bills.tsx` dan `use-focus-after-payment.ts` sudah bergeser sejak U5a, padahal kodenya bisa kucek sebelum mengukur. Akibatnya hasil pertama skrip menunjukkan enam celah tanpa putusan dan satu celah "test" semu. Kodenya dibandingkan dengan versi U4 (`git show 35279ba`), lalu hanya nomor barisnya yang diperbaiki; coverage tidak perlu diulang karena datanya sama.
+- **27 Des, rincian U6, data yang terlewat:** draf rincian memakai "dua titik data" dari U0 untuk run pertama yang lambat, padahal plan ini sudah mencatat tiga kegagalan 20 s lagi (U2b, U2c-1, U3-1), semuanya tanpa coverage dan ditandai "bahan U6". Dengan aturan draf itu, hasil ukur yang cepat akan menutup masalahnya tanpa penjelasan. Ketahuan saat mencari semua sebutan U6 sesudah menulis; seharusnya pencarian itu dilakukan sebelum merancang. Tabel fakta, aturan, dan baris di Context diperbaiki.
+- **27 Des, Cek plan U6:** rincian merancang dua full run untuk menguji dugaan "cache Jest dingin", padahal data untuk menjawabnya sudah ada: JSON run U0, U4, dan U5, dan waktu pembuatan file di folder cache Jest. Dugaan itu gugur, dan U6-0 dilebur ke langkah ukur di U6. Penyebabnya: U0 menandai dugaan itu "bahan U6", dan aku meneruskannya sebagai rencana mengukur tanpa mencari dulu bukti yang sudah ada.
