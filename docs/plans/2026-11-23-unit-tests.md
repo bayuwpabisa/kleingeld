@@ -1,6 +1,6 @@
 # Plan 23 Nov 2026 (dikerjakan mulai 21 Des): unit/component test, celah coverage, dua temuan C3
 
-Status 26 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. Berikutnya U5b, rinciannya menunggu review.
+Status 27 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. U5b (test bersama, tanpa perubahan kode) selesai 27 Des. Berikutnya U5c, rinciannya menunggu review.
 
 Format: klaim di Context memakai tabel dengan kolom bukti; hanya langkah berikutnya (dan langkah investigasi) ditulis detail; langkah lain dirinci setelah langkah sebelumnya selesai, lalu di-review bersama laporannya.
 
@@ -640,12 +640,12 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   **Bahan untuk U6:** `db/testing/test-db.ts` hanya dipakai test, jadi ikut dikecualikan bersama `app/dev/ui/*`, `db/seed.ts`, dan `db/load-env.ts`.
 
   **Belum diputuskan (dari U2b):** di 390, hapus di halaman ubah setelah mencari kembali ke `/transactions` tanpa `q` (`edit-transaction-screen.tsx:62`), sehingga pencariannya hilang dan fokus jatuh ke `body` sebelum Urungkan. Ini mengubah perilaku, bukan celah test, jadi tidak masuk U5. Usul: langkah sendiri setelah U5, bila user mau.
-- [ ] **U5. Test celah**, satu commit per area (U5a selesai; U5b detail; lainnya dirinci satu per satu setelah bagian sebelumnya). Selesai bila: setiap baris berputusan "test" di Hasil U4 punya test dengan cek mutasi, dan pengukuran ulang dengan `u4-verdicts.mjs` tidak menyisakan celah berputusan "test".
+- [ ] **U5. Test celah**, satu commit per area (U5a dan U5b selesai; U5c detail; lainnya dirinci satu per satu setelah bagian sebelumnya). Selesai bila: setiap baris berputusan "test" di Hasil U4 punya test dengan cek mutasi, dan pengukuran ulang dengan `u4-verdicts.mjs` tidak menyisakan celah berputusan "test".
 
   | Bagian | Isi (tabel Hasil U4) | Commit |
   |---|---|---|
   | **U5a** (selesai) | **perbaikan bug** fokus setelah angsuran terakhir dibayar untuk bulan selain bulan ini | `fix(bills): keep the focus when an installment is paid off` |
-  | U5b | bersama: pagination, toast, tema, `useMediaQuery` | `test(ui): …` |
+  | **U5b** (selesai) | bersama: pagination, toast, tema, `useMediaQuery` | `test(ui): cover the shared gaps` |
   | U5c | auth: `SignInOptionsFromUrl` | `test(auth): …` |
   | U5d | transaksi, logika dan hook | `test(transactions): …` |
   | U5e | transaksi, komponen. `transaction-list.tsx:84` butuh `getServerSnapshot` di `test/url-navigation.ts` (dicoba: "Missing getServerSnapshot") | `test(transactions): …` |
@@ -721,6 +721,54 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | V5 | `lib/use-media-query.ts` → `use-media-query.test.ts` | `renderToString` → `null` | snapshot server → `false` |
 
   Semuanya **penjaga**: kodenya sudah benar, jadi hijau sejak awal, dan perannya dibuktikan oleh mutasi. `renderToString` untuk V4 sudah dicoba di U4; untuk V5 **BELUM TERBUKTI**. Tidak ada cek browser, karena tidak ada kode app yang berubah.
+
+  Path lengkap: `lib/theme.ts`, `components/theme/theme-provider.tsx` (+ `.test.tsx`), `lib/use-media-query.ts` (+ `.test.ts`). V5 ada di file `.ts`, jadi tanpa JSX: komponen probe mengembalikan `String(useMediaQuery(…))` dan dirender lewat `createElement`. V3 memakai `jest.spyOn(Storage.prototype, "getItem")` yang dipulihkan di test itu sendiri.
+
+  **Cara mutasi:** satu mutasi pada satu waktu, dibuat dan dipulihkan dengan Edit; sesudah dipulihkan, `git diff --stat` hanya memuat file test dan plan. Hanya test U5b yang boleh merah di bawah mutasinya; test lain yang ikut merah dicatat.
+
+  **Aturan full jest:** `npm test` sekali, tanpa browser dan tanpa server dev. Lulus bila exit 0 dan 0 `console.error`. Bila gagal karena timeout di file yang tidak disentuh, dicatat dan diulang sekali dengan log baru, tanpa disimpulkan dari satu run (preseden 22 Des); gagal lagi → berhenti, tanpa commit.
+
+  **Cek plan 27 Des, HEAD `17b2abc`** (sebelum U5b; ditulis dan dieksekusi di giliran yang sama, keputusan user 26 Des: satu langkah utuh per giliran). Nomor S dijelaskan di Catatan perbaikan:
+
+  | # | Butir | Putusan |
+  |---|---|---|
+  | 1 | Status | OK: branch `test/unit-test-gaps`, tree bersih, HEAD `17b2abc` = commit U5a; port 3000/3100 kosong, 0 proses node, CPU 53%; `ListAgents`: 1 sesi lain (U5a), idle |
+  | 2 | Klaim ke kode sekarang | OK: `pagination.tsx:62`, `toast.tsx:144`, `theme.ts:23-24`, `theme-provider.tsx:36`, `use-media-query.ts:28` cocok. **Diperbaiki (S1):** path tanpa folder |
+  | 3 | Sampai yang dilihat pengguna | OK: V1 lewat tombol berlabel, V2 lewat fokus di DOM, V3/V4 lewat teks "Tema: …" dari `useTheme`, V5 lewat HTML server |
+  | 4 | Konsisten | OK: tabel "bersama" di Hasil U4 punya 4 baris dengan 5 lokasi = V1–V5; tidak ada file kode di tabel perubahan |
+  | 5 | Test berlabel | OK: kelimanya penjaga, masing-masing dengan mutasi; tidak ada promise atau timer yang ditahan (V2 memakai timer palsu dari `setup()` yang ada, dipulihkan di `afterEach`) |
+  | 6 | Aturan keputusan | **diperbaiki (S2):** cara mutasi dan aturan full jest belum ditulis |
+  | 7 | Mandiri | OK: keputusan user 26 Des tercatat; tidak ada skrip scratchpad yang dibutuhkan |
+  | 8 | Ukuran | OK: 4 file test, 0 file kode, satu area, satu commit, satu hal BELUM TERBUKTI (V5) |
+  | 9 | Teks segar | **diperbaiki:** baris status "menunggu review" diganti setelah eksekusi |
+
+  **Hasil U5b (27 Des; log `u5b-green.txt`, `u5b-m1.txt` … `u5b-m5.txt`, `u5b-m3b.txt`, `u5b-jest-1.log` di scratchpad sesi `640723027584`).**
+  - **Hijau sejak awal:** keempat file 46/46, tanpa `console.error`. `renderToString` jalan di lingkungan jsdom untuk V4 dan V5, jadi V5 kini terbukti. HTML server V4: `<p>Tema: <!-- -->system</p>…`.
+  - **Mutasi**, masing-masing hanya memerahkan test barunya:
+
+    | # | Mutasi | Test merah | Pesan |
+    |---|---|---|---|
+    | V1 | `page - 1` → `page` | "goes back one page with previous" | Expected 2, Received 3 |
+    | V2 | `&& !event.currentTarget.contains(from)` dihapus | "returns focus to the page after moving from Urungkan to Tutup" | fokus di `<body>` |
+    | V3 | `catch` melempar ulang | "follows the system when storage is blocked" | — (run kedua, lihat Catatan perbaikan) |
+    | V4 | snapshot server → `"dark"` | "renders system on the server, whatever is stored" | Received `<p>Tema: <!-- -->dark</p>…` |
+    | V5 | snapshot server → `false` | "is null on the server" | Expected "null", Received "false" |
+
+    Setelah setiap pemulihan, `git diff --stat` hanya memuat keempat file test dan plan ini.
+  - eslint `--max-warnings=0`, prettier, typecheck (typegen + tsc) exit 0. Full jest (`npm test`, satu run, tanpa browser dan server dev): exit 0, 129 suite = 129 file test, 1.395 test (1.390 + 5), 66 s, 0 `console.error`.
+
+  **U5c. Auth: `SignInOptionsFromUrl` (`test(auth): …`; hanya test, tanpa perubahan kode).** Selesai bila: keempat kejadian di baris auth Hasil U4 punya test, setiap test merah di bawah mutasinya, dan full jest hijau. Kode dibaca 27 Des di HEAD U5b; Cek plan dijalankan sebelum eksekusi.
+
+  Kode: `features/auth/components/sign-in-options-from-url.tsx` (`"use client"`, `:14-20`) membaca `useSearchParams`, meneruskan `safeNext(params.get("next"))` dan `params.get("error") ?? undefined` ke `SignInOptions`. `SignInOptions` (`sign-in-options.tsx:24-27`) memakai `next` sebagai `callbackURL` Google/GitHub (`:41`) dan meneruskannya ke `DemoSignInButton` (`:86`); `error` menampilkan `role="alert"` "Gagal masuk. Coba lagi, atau pakai akun demo." (`:56-62`). File test baru `sign-in-options-from-url.test.tsx`: `next/navigation` dari `@/test/url-navigation` (`setUrl` sebelum render) ditambah `useRouter` tiruan seperti `sign-in-options.test.tsx:10`, dan `@/lib/auth-client` tiruan seperti `:11`; dirender dengan `renderWithProviders` (toast).
+
+  | # | URL → kejadian | Hasil | Mutasi |
+  |---|---|---|---|
+  | W1 | `?next=/budgets` → "Lanjut dengan Google" | `callbackURL` `/budgets` | `next` tidak diteruskan |
+  | W2 | `?next=//situs-lain` → "Lanjut dengan Google" | `callbackURL` `/dashboard` | `safeNext(…)` → `params.get("next") ?? undefined` |
+  | W3 | `?error=OAuthCallback` | alert "Gagal masuk…" | `error` tidak diteruskan |
+  | W4 | tanpa parameter | tidak ada alert, `callbackURL` `/dashboard` | `error` → `params.get("error") ?? "x"` |
+
+  Semuanya penjaga. **BELUM TERBUKTI:** `useSearchParams` dari `url-navigation` cukup tanpa `<Suspense>` di test ini, dan `DemoSignInButton` hanya butuh `useRouter` dari `next/navigation` (belum dibaca). Tidak ada cek browser.
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
   - hasil U0: timeout bukan karena coverage, tapi run pertama mencapai 19–21 s dengan batas 20 s. Yang perlu diputuskan bersama user: apakah dugaan "cache dingin" dibuktikan dulu (mis. dua run berturut-turut setelah cache Jest dibersihkan), dan bagaimana CI, yang selalu dingin, diperlakukan;
   - pilihan provider (`v8` vs babel diukur, dan angka batas diukur dengan provider yang dipilih);
@@ -787,3 +835,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   - **R5, syarat browser:** "tidak ada `body` setelah dialog tertutup" pasti gagal, karena hook sengaja memindahkan fokus satu frame kemudian. Diganti batas 3 frame, dengan run pembanding.
   - **R6, bukti browser:** tidak ada run sebelum perbaikan, dan masuk demo di setiap run tidak perlu. Ditambah run "sebelum"; data disiapkan ulang lewat API.
 - **26 Des, eksekusi U5a:** (1) Versi pertama test memakai `waitFor` untuk fokus. Batas tunggunya 5 s sama dengan batas test, sehingga merahnya hanya "Exceeded timeout", disertai `console.error` dari test yang terpotong. Diganti: tunggu dialog tertutup dan dua frame, lalu periksa fokus langsung. (2) Nama `isPaid` di `focusAfterPayment` menyesatkan (isinya membandingkan id, bukan status); diganti `isPaidBill` sebelum test hijau pertama, lewat `sed`, bukan Edit (aturan 1 hanya melarangnya untuk teks ber-backslash, backtick, atau `$`). (3) Salinan `mutate.mjs` gagal karena `mkdir -p` ditolak di Git Bash (aturan 16), jadi percobaan mutasi pertama tidak menjalankan apa pun; diulang dengan skrip asli.
+- **27 Des, Cek plan U5b:** dua hal di rincian yang ditulis 26 Des:
+  - **S1, path:** `theme-provider.tsx` ditulis tanpa folder, dan file test V5 berakhiran `.ts` sehingga tidak bisa memakai JSX. Diperbaiki: path lengkap dan cara render V5.
+  - **S2, aturan keputusan:** rincian tidak menyebut cara membuat dan memulihkan mutasi, dan tidak menyebut apa yang dilakukan bila full jest gagal. Diperbaiki: keduanya ditulis sebelum eksekusi.
+- **27 Des, eksekusi U5b:** pada mutasi V3 pertama ikut merah "follows a change made in another tab". Penyebabnya test-ku sendiri: `getItem.mockRestore()` kutaruh di akhir test V3, jadi saat test itu gagal, spy yang melempar bocor ke test berikutnya. Pemulihannya dipindah ke `afterEach(() => jest.restoreAllMocks())`, lalu mutasi V3 diulang (`u5b-m3b.txt`): hanya V3 yang merah. Log run pertama disimpan (`u5b-m3.txt`).

@@ -1,5 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { ThemeProvider, useTheme } from "@/components/theme/theme-provider";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
 
@@ -30,6 +31,11 @@ const root = document.documentElement;
 beforeEach(() => {
   localStorage.clear();
   root.removeAttribute("data-theme");
+});
+
+// Also when a test fails before its end, so a blocked storage never leaks.
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 describe("ThemeProvider", () => {
@@ -72,6 +78,34 @@ describe("ThemeProvider", () => {
     expect(screen.getByText("Tema: system")).toBeInTheDocument();
     expect(root).not.toHaveAttribute("data-theme");
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+  });
+
+  // Private mode or site data off: reading storage throws.
+  it("follows the system when storage is blocked", () => {
+    const getItem = jest
+      .spyOn(Storage.prototype, "getItem")
+      .mockImplementation(() => {
+        throw new DOMException("Blocked", "SecurityError");
+      });
+
+    setup();
+
+    expect(getItem).toHaveBeenCalled();
+    expect(screen.getByText("Tema: system")).toBeInTheDocument();
+    expect(root).not.toHaveAttribute("data-theme");
+  });
+
+  // The server cannot read storage; the script in <head> sets the theme.
+  it("renders system on the server, whatever is stored", () => {
+    localStorage.setItem(THEME_STORAGE_KEY, "dark");
+
+    const html = renderToString(
+      <ThemeProvider>
+        <ThemeProbe />
+      </ThemeProvider>,
+    );
+
+    expect(html).toContain("Tema: <!-- -->system");
   });
 
   it("follows a change made in another tab", () => {

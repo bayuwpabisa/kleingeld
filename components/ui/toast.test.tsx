@@ -241,6 +241,21 @@ describe("Toast", () => {
       expect(screen.getByRole("button", { name: "Hapus" })).toHaveFocus();
     });
 
+    // Moving inside the toast must not change where the focus goes back to:
+    // Urungkan leaves the page with the toast.
+    it("returns focus to the page after moving from Urungkan to Tutup", async () => {
+      const { user, status } = setup();
+      await user.click(screen.getByRole("button", { name: "Hapus" }));
+      pressF8();
+      await user.tab();
+      expect(screen.getByRole("button", { name: "Tutup" })).toHaveFocus();
+
+      await user.keyboard("{Escape}");
+
+      expect(status).toBeEmptyDOMElement();
+      expect(screen.getByRole("button", { name: "Hapus" })).toHaveFocus();
+    });
+
     it("stays on Escape pressed outside it", async () => {
       const { user, status } = setup();
       await user.click(screen.getByRole("button", { name: "Hapus" }));
