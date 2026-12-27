@@ -534,6 +534,61 @@ describe("Bayar", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows a refusal on the field it concerns", async () => {
+    setup();
+    const { dialog } = await openPay("Paket data");
+    const request = holdNext("POST");
+    await confirm(dialog);
+    request.fail(
+      new ApiError({
+        status: 400,
+        code: "validation_error",
+        message: "Data tidak valid",
+        fieldErrors: { date: ["Tanggal tidak valid"] },
+      }),
+    );
+
+    await waitFor(
+      () =>
+        expect(dateField(dialog)).toHaveAccessibleDescription(
+          "Tanggal tidak valid",
+        ),
+      { timeout: 1000 },
+    );
+    expect(dateField(dialog)).toHaveFocus();
+    // The field says it; the general message above the buttons stays away.
+    expect(dialog).not.toHaveTextContent("Data tidak valid");
+  });
+
+  it("says why when the bill is gone, deleted in another tab", async () => {
+    setup();
+    const { dialog } = await openPay("Paket data");
+    const request = holdNext("POST");
+    await confirm(dialog);
+    request.fail(
+      new ApiError({
+        status: 404,
+        code: "not_found",
+        message: "Data tidak ditemukan",
+      }),
+    );
+
+    expect(
+      await within(dialog).findByRole("alert", {}, { timeout: 1000 }),
+    ).toHaveTextContent("Data tidak ditemukan");
+  });
+
+  it("closes with Tutup, paying nothing", async () => {
+    setup();
+    const { dialog } = await openPay("Paket data");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Tutup" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(writes("POST")).toHaveLength(0);
+  });
+
   it("stays open and says so when the connection fails", async () => {
     setup();
     const { dialog } = await openPay("Paket data");

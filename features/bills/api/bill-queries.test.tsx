@@ -250,6 +250,32 @@ describe("useDeleteBill", () => {
     expect(toast()?.actionLabel).toBeUndefined();
   });
 
+  it("sends the same snapshot again with Coba lagi when the undo fails", async () => {
+    fetchApi.mockResolvedValueOnce(snapshot);
+    const { result, toast, runAction } = setup(() => useDeleteBill());
+    act(() => result.current.mutate(BILL_ID));
+    await waitFor(() => expect(toast()?.message).toBe("Tagihan dihapus"));
+
+    fetchApi.mockRejectedValueOnce(serverError());
+    runAction();
+    await waitFor(() => expect(toast()?.actionLabel).toBe("Coba lagi"));
+    expect(toast()?.message).toBe(
+      "Tagihan gagal disimpan. Periksa koneksi lalu coba lagi.",
+    );
+
+    fetchApi.mockResolvedValueOnce(bill);
+    runAction();
+
+    await waitFor(() => expect(fetchApi).toHaveBeenCalledTimes(3), {
+      timeout: 1000,
+    });
+    expect(fetchApi).toHaveBeenLastCalledWith("/api/bills/restore", {
+      method: "POST",
+      body: JSON.stringify(snapshot),
+    });
+    await waitFor(() => expect(toast()?.message).toBe("Tagihan dikembalikan"));
+  });
+
   it("offers to try again when deleting fails", async () => {
     fetchApi.mockRejectedValueOnce(serverError());
     const { result, toast, runAction } = setup(() => useDeleteBill());

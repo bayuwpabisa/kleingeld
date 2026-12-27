@@ -140,6 +140,23 @@ describe("billInputSchema", () => {
     ]);
   });
 
+  it("says so when the count is not a number", () => {
+    expect(
+      fieldErrors(
+        billInputSchema.safeParse({ ...installment, totalInstallments: "12" }),
+      ),
+    ).toEqual([["totalInstallments", "Jumlah angsuran harus berupa angka"]]);
+  });
+
+  it.each([["text"], [null], [[monthly]]])(
+    "asks for an object instead of %j",
+    (body) => {
+      expect(fieldErrors(billInputSchema.safeParse(body))).toEqual([
+        ["", "Data harus berupa objek JSON"],
+      ]);
+    },
+  );
+
   it("counts an empty paid-before field as none paid", () => {
     expect(
       billInputSchema.parse({ ...installment, paidBefore: NaN }).paidBefore,

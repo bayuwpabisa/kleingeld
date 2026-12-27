@@ -649,7 +649,7 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | **U5c** (selesai) | auth: `SignInOptionsFromUrl` | `test(auth): cover the sign-in page's URL parameters` |
   | U5d | transaksi, logika dan hook; dipecah U5d-1 (logika) dan U5d-2 (hook) | `test(transactions): …`, dua commit |
   | U5e | transaksi, komponen; dipecah U5e-1 … U5e-4. `transaction-list.tsx:84` butuh `getServerSnapshot` di `test/url-navigation.ts` (dicoba: "Missing getServerSnapshot") | `test(transactions): …` |
-  | U5f | tagihan, selain U5a | `test(bills): …` |
+  | **U5f** (selesai) | tagihan, selain U5a | `test(bills): cover the remaining dialog, order and schema gaps` |
   | U5g | budget | `test(budgets): …` |
   | U5h | kategori | `test(categories): …` |
   | U5i | dashboard: tooltip dan kerangka | `test(dashboard): …` |
@@ -1023,6 +1023,40 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   **Hasil U5e-3 (27 Des; log `mut-u5e3/`, `u5e3-jest.log`).** Hijau sejak awal: `transaction-list.test.tsx` 34/34; `renderToString` daftar lolos dengan `getServerSnapshot`, jadi hal BELUM TERBUKTI itu terbukti. Mutasi: G1 → hanya test HTML server yang merah (`data-testid="transaction-list"` ditemukan); G2 → hanya "shows an error with a way to try again" bagian HP yang merah (baris tidak muncul dalam 1 s). eslint, prettier, typecheck exit 0. Full jest (satu run): exit 0, 131 suite, 1.417 test (1.415 + 2), 71 s, 0 `console.error`.
 
   **Hasil U5e-4 (27 Des; log `mut-u5e4/`, `mut-u5e4-b/`, `u5e4-jest.log`).** Hijau sejak awal: `transaction-toolbar.test.tsx` 24/24. Mutasi H1a, H1b, H2, H3, H4, H6 dan H5 (versi baru): masing-masing hanya memerahkan test barunya, sebagai assertion; H4 menjadi `?q=kopi` (halaman 3 hilang), H5 tetap `?from=2026-11-10&to=2026-11-20`. eslint dan typecheck exit 0. Full jest (satu run): exit 0, 131 suite, 1.423 test (1.417 + 6), 62 s, 0 `console.error`. `prettier --check` gagal di satu baris; dirapikan dengan `--write` **sesudah** full jest (diff hanya pemecahan baris), lalu file itu dijalankan ulang: 24/24. Mulai U5f, `--write` dijalankan sebelum semua cek.
+
+  **U5f. Tagihan (`test(bills): …`; hanya test, tanpa perubahan kode).** Selesai bila: I1–I13 punya test yang merah di bawah mutasinya, dan full jest hijau. Path di bawah `features/bills/`, kecuali `schemas/`.
+
+  | # | Kode → file test | Kejadian → hasil | Mutasi |
+  |---|---|---|---|
+  | I1 | `bill-overview.ts:40-41` → `bill-overview.test.ts` | dua tagihan dibayar dengan jatuh tempo sama → urut nama | pembanding nama → `0` |
+  | I2 | `bill-schedule.ts:188-189` → `bill-schedule.test.ts` | dua cicilan lunas dan satu tagihan belum lunas → yang belum lunas dulu, lalu yang lunas urut nama | a: `if (b.next) return 1;` dihapus; b: pembanding nama sesudahnya → `0` |
+  | I3 | `components/bill-dialogs.tsx:43-44` → `bill-dialogs.test.tsx` | Tambah tagihan → Tutup → dialog tertutup, tanpa `POST` | `if (!open) close();` dihapus |
+  | I4 | `components/bill-dialogs.tsx:157-158` → sama | "Hapus tagihan ini?" → Tutup → tertutup, tanpa `DELETE` | `if (!open) onClose();` dihapus |
+  | I5 | `components/pay-bill-dialog.tsx:71-72` → `pay-bill-dialog.test.tsx` | "Tandai sudah dibayar?" → Tutup → tertutup, tanpa `POST` | sama |
+  | I6 | `components/bill-form.tsx:134` → `bill-dialogs.test.tsx` | ubah tagihan yang sudah dihapus di tab lain (404 "Data tidak ditemukan") → alert dengan alasannya, dialog tetap terbuka | `else setFailure(…)` dihapus |
+  | I7 | `components/bill-form.tsx:198-199` → sama | formulir **ubah**, nominal dikosongkan → kolom kosong; Simpan → "Isi nominal", tanpa `PATCH` | a: `Number.isNaN(…) ? undefined : field.value` → `field.value`; b: `value ?? Number.NaN` → `value` |
+  | I8 | `components/pay-bill-dialog.tsx:131-137` → `pay-bill-dialog.test.tsx` | 400 dengan `fieldErrors.date` → pesan di bawah "Tanggal bayar", fokus di sana | a: `setError(…)` dihapus; b: `setFocus(first.name)` dihapus |
+  | I9 | `components/pay-bill-dialog.tsx:140-142` → sama | 404 tanpa galat field → alert "Data tidak ditemukan" | `?? error.message` → `?? null` |
+  | I10 | `api/use-delete-bill.ts:29` → `bill-queries.test.tsx` | Urungkan gagal (500) → "Coba lagi" → `POST /api/bills/restore` lagi dengan snapshot yang sama | retry → `() => {}` |
+  | I11 | `server/bills-repo.ts:311` → `bills-repo.test.ts` | Oktober dan November dibayar, transaksi Oktober dihapus lalu dibayar lagi → snapshot tetap Oktober dulu | `.sort(…)` dihapus |
+  | I12 | `schemas/bill.ts:45` → `schemas/bill.test.ts` | `totalInstallments: "12"` → "Jumlah angsuran harus berupa angka" | pesan → "Isi jumlah angsuran" |
+  | I13 | `schemas/bill.ts:135` → sama | body bukan objek → "Data harus berupa objek JSON" | pesan → "Pilih jenis tagihan" |
+
+  **Cek plan 27 Des, HEAD `9a12c0a`** (U5f):
+
+  | # | Butir | Putusan |
+  |---|---|---|
+  | 1 | Status | OK: tree bersih, HEAD `9a12c0a` = commit U5e-4; port 3000/3100 kosong saat dicek di U5e-2 dan tidak ada server yang kujalankan sejak itu |
+  | 2 | Klaim ke kode sekarang | OK: semua baris di tabel dibuka lagi; helper `openCreate`, `openEdit`, `openDelete`, `holdNext`, `writes` (`bill-dialogs.test.tsx:195-281`), `openPay`, `confirm` (`pay-bill-dialog.test.tsx:208-224`), `setup`, `runAction` (`bill-queries.test.tsx:82-102`) ada |
+  | 3 | Sampai yang dilihat pengguna | OK: teks, fokus, dan dialog di DOM; I11 urutan yang dikirim balik oleh Urungkan |
+  | 4 | Konsisten | OK: enam baris tagihan di Hasil U4, tanpa baris U5a, = I1–I13 |
+  | 5 | Test berlabel | OK: penjaga dengan mutasi. I1 dan I2 memakai masukan yang urutannya berlawanan (pelajaran Y3). I10 menunggu dengan `{ timeout: 1000 }` |
+  | 6 | Aturan keputusan | OK |
+  | 7 | Mandiri | OK |
+  | 8 | Ukuran | **diperbaiki:** 7 file test, lebih dari patokan 5 file; tetap satu bagian, karena tidak ada file kode yang berubah dan satu area. **BELUM TERBUKTI:** urutan baris dari PGlite di I11 memang berbeda bila `.sort` dihapus; dicek oleh mutasinya |
+  | 9 | Teks segar | OK |
+
+  **Hasil U5f (27 Des; log `mut-u5f/`, `u5f-jest.log`).** Hijau sejak awal: 18 + 22 + 37 + 28 + 15 + 49 + 33 test di ketujuh file. Semua mutasi memerahkan test yang dituju, sebagai assertion. I2a juga memerahkan test lama "puts the earliest due first, then by name, and paid-off last"; sisanya hanya memerahkan test barunya. Hal BELUM TERBUKTI di I11 terjawab: tanpa `.sort`, urutan dari PGlite memang berbeda. prettier, eslint, dan typecheck exit 0. Full jest (satu run): exit 0, 131 suite, 1.438 test (1.423 + 15; I13 = 3 test), 59 s, 0 `console.error`.
 
   **Catatan untuk U5d-2 (X5):** digantikan oleh "X5, usul putusan" di rincian U5d-2 di atas (27 Des: perilaku TanStack dibaca di `queryClient.ts:311-313`, dan pembuat kuncinya dicek).
 - [ ] **U6. Batas coverage di CI.** Selesai bila: CI menjalankan test sekali dengan coverage dan gagal bila angka turun, baik global maupun per file logika inti (`lib/money.ts`, `budget-status.ts`, `bill-schedule.ts`, `bill-overview.ts`, `periods.ts`, `lib/date.ts`). Detail: setelah U5. Bahan rincian:
