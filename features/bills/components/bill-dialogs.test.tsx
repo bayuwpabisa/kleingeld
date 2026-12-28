@@ -582,6 +582,17 @@ describe("Tambah tagihan", () => {
     expect(writes("POST")).toHaveLength(0);
   });
 
+  it("closes with Tutup without saving", async () => {
+    setup();
+    const dialog = await openCreate();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Tutup" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(writes("POST")).toHaveLength(0);
+  });
+
   it("opens from the empty page as well", async () => {
     bills = [];
     setup({ header: false });
@@ -674,6 +685,45 @@ describe("Ubah tagihan", () => {
       totalInstallments: 6,
       paidBefore: 2,
     });
+  });
+
+  it("says why when the bill is gone, deleted in another tab", async () => {
+    setup();
+    const { dialog } = await openEdit("Internet rumah");
+    await within(dialog).findByRole("combobox", { name: "Kategori" });
+    const request = holdNext("PATCH");
+    await save(dialog);
+    request.fail(
+      new ApiError({
+        status: 404,
+        code: "not_found",
+        message: "Data tidak ditemukan",
+      }),
+    );
+
+    expect(
+      await within(dialog).findByRole("alert", {}, { timeout: 1000 }),
+    ).toHaveTextContent("Data tidak ditemukan");
+    expect(screen.getByRole("dialog", { name: "Ubah tagihan" })).toBe(dialog);
+  });
+
+  // An emptied amount must not turn back into the saved one, nor be saved.
+  it("asks for the amount when it was emptied", async () => {
+    setup();
+    const { dialog } = await openEdit("Internet rumah");
+    await within(dialog).findByRole("combobox", { name: "Kategori" });
+    await userEvent.clear(field.amount(dialog));
+    expect(field.amount(dialog)).toHaveValue("");
+
+    await save(dialog);
+
+    await waitFor(
+      () =>
+        expect(field.amount(dialog)).toHaveAccessibleDescription("Isi nominal"),
+      { timeout: 1000 },
+    );
+    expect(field.amount(dialog)).toHaveFocus();
+    expect(writes("PATCH")).toHaveLength(0);
   });
 
   it("deletes after confirming, and Urungkan brings the same bill back", async () => {
@@ -789,6 +839,17 @@ describe("Ubah tagihan", () => {
     });
     await userEvent.click(
       within(confirm).getByRole("button", { name: "Batal" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(writes("DELETE")).toHaveLength(0);
+  });
+
+  it("keeps the bill when the confirmation is closed with Tutup", async () => {
+    setup();
+    const confirm = await openDelete("Internet rumah");
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Tutup" }),
     );
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

@@ -63,7 +63,7 @@ export function BillOverview({ today }: { today: string }) {
 
 function BillOverviewContent({ today }: { today: string }) {
   const { data, isError, isFetching, fetchStatus, refetch } = useBills(today);
-  const { paying, closePay, markPaid } = useBillEditor();
+  const { paying, closePay, markPaid, markUnpaid } = useBillEditor();
   useFocusAfterPayment(data, focusAfterPayment);
 
   let content: ReactNode;
@@ -129,6 +129,7 @@ function BillOverviewContent({ today }: { today: string }) {
         today={today}
         onClose={closePay}
         onPaid={markPaid}
+        onUndone={markUnpaid}
       />
     </>
   );

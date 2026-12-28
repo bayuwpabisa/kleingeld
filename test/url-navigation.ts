@@ -39,13 +39,18 @@ function subscribe(listener: () => void) {
   };
 }
 
+const readSearch = () => window.location.search;
+const readPathname = () => window.location.pathname;
+
+// The third argument is for renderToString: like Next.js, which knows the
+// request's URL, the server's HTML gets the same URL as the browser.
 export function useSearchParams(): URLSearchParams {
-  const search = useSyncExternalStore(subscribe, () => window.location.search);
+  const search = useSyncExternalStore(subscribe, readSearch, readSearch);
   return useMemo(() => new URLSearchParams(search), [search]);
 }
 
 export function usePathname(): string {
-  return useSyncExternalStore(subscribe, () => window.location.pathname);
+  return useSyncExternalStore(subscribe, readPathname, readPathname);
 }
 
 /** Puts the test at this URL before rendering. */

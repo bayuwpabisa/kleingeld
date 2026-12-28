@@ -66,6 +66,17 @@ describe("Pagination", () => {
     expect(onPageChange).toHaveBeenCalledWith(2);
   });
 
+  it("goes back one page with previous", async () => {
+    const user = userEvent.setup();
+    const { onPageChange, nav } = setup(3, 5);
+
+    await user.click(
+      within(nav).getByRole("button", { name: "Halaman sebelumnya" }),
+    );
+    expect(onPageChange).toHaveBeenCalledTimes(1);
+    expect(onPageChange).toHaveBeenCalledWith(2);
+  });
+
   it("is not shown for a single page", () => {
     render(<Pagination page={1} pageCount={1} onPageChange={() => {}} />);
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();

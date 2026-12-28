@@ -65,6 +65,12 @@ describe("billSections", () => {
     ]);
   });
 
+  it("lists this month's payments with the same due date by name", () => {
+    const air = paidThisMonth(monthly("Air", 8));
+    const { paidThisMonth: paid } = billSections([listrik, air]);
+    expect(paid.map((b) => b.name)).toStrictEqual(["Air", "Listrik PLN"]);
+  });
+
   it("lists every installment, the paid-off ones last", () => {
     const { installments } = billSections([hp, sewa, laptop, paket]);
     expect(installments.map((b) => b.name)).toStrictEqual([

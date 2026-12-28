@@ -27,11 +27,27 @@ type Options = {
 };
 
 /** The control a row marks with `data-focus-id`, inside the list. */
-function rowControl(root: HTMLElement | null, id: string | undefined) {
+export function rowControl(root: HTMLElement | null, id: string | undefined) {
   if (root === null || id === undefined) return undefined;
   return Array.from(root.querySelectorAll<HTMLElement>("[data-focus-id]")).find(
     (element) => element.dataset.focusId === id,
   );
+}
+
+/**
+ * Focuses `row`; without it (or when it cannot take the focus), the list's
+ * first control (an empty state's action), else the page's main content.
+ */
+export function focusRowOrList(
+  root: HTMLElement | null,
+  row: HTMLElement | undefined,
+) {
+  row?.focus();
+  if (row !== undefined && document.activeElement === row) return;
+  const fallback =
+    root?.querySelector<HTMLElement>(FOCUSABLE) ??
+    document.getElementById("konten");
+  fallback?.focus();
 }
 
 /**
@@ -100,14 +116,7 @@ export function useFocusAfterDelete({
 
     return () => {
       const root = container.current;
-      const row = rowControl(root, next);
-      row?.focus();
-      if (row === undefined || document.activeElement !== row) {
-        const fallback =
-          root?.querySelector<HTMLElement>(FOCUSABLE) ??
-          document.getElementById("konten");
-        fallback?.focus();
-      }
+      focusRowOrList(root, rowControl(root, next));
       onHandled(deleted);
     };
   });

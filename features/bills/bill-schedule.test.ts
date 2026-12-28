@@ -328,4 +328,17 @@ describe("byDueDate", () => {
     ]);
     expect(bills[0]?.name).toBe("Paket data");
   });
+
+  it("puts several paid-off installments last, by name", () => {
+    const bills = [
+      item("Sewa kos", "2026-12-01"),
+      item("Motor", null),
+      item("HP", null),
+    ];
+    expect(byDueDate(bills).map((b) => b.name)).toEqual([
+      "Sewa kos",
+      "HP",
+      "Motor",
+    ]);
+  });
 });

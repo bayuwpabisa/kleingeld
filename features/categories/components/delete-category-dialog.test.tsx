@@ -215,6 +215,36 @@ describe("an unused category", () => {
       screen.getByRole("button", { name: "Hapus kategori Kopi & jajan" }),
     ).toHaveFocus();
   });
+
+  it("is kept when the dialog is closed with Tutup", async () => {
+    setup();
+    const dialog = await openDelete("Kopi & jajan");
+    await within(dialog).findByRole("button", { name: "Hapus" });
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Tutup" }),
+    );
+
+    expect(openDialog()).toBeNull();
+    expect(deletes()).toStrictEqual([]);
+  });
+
+  it("says whether it came with the account or is the user's own", async () => {
+    rows = rows.map((row) =>
+      row.id === KOPI ? { ...row, isDefault: false } : row,
+    );
+    setup();
+
+    const own = await openDelete("Kopi & jajan");
+    expect(
+      within(own).getByText("Pengeluaran · Buatan sendiri"),
+    ).toBeInTheDocument();
+    await userEvent.click(within(own).getByRole("button", { name: "Batal" }));
+
+    expect(
+      within(await openDelete("Belanja")).getByText("Pengeluaran · Bawaan"),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("a used category", () => {
@@ -355,6 +385,35 @@ describe("when the server says no", () => {
       ),
     ).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Hapus" })).toBeNull();
+  });
+
+  // Its usage would answer 404 as well, so it is not asked for again.
+  it("says why when the category is gone, deleted in another tab", async () => {
+    setup();
+    const dialog = await openDelete("Kopi & jajan");
+    await within(dialog).findByText(
+      "Kategori ini belum dipakai transaksi atau tagihan.",
+    );
+    fetchApi.mockRejectedValueOnce(
+      new ApiError({
+        status: 404,
+        code: "not_found",
+        message: "Data tidak ditemukan",
+      }),
+    );
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Hapus" }),
+    );
+
+    expect(
+      await within(dialog).findByRole("alert", undefined, { timeout: 1000 }),
+    ).toHaveTextContent("Data tidak ditemukan");
+    expect(deletes()).toStrictEqual([`/api/categories/${KOPI}`]);
+    expect(
+      fetchApi.mock.calls.filter(([path]) => path.endsWith("/usage")),
+    ).toHaveLength(1);
+    expect(openDialog()).toBe(dialog);
   });
 
   it("stays open and offers to try again when deleting fails", async () => {

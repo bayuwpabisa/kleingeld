@@ -48,6 +48,14 @@ type BillEditor = {
   paid: string | null;
   markPaid: (billId: string) => void;
   clearPaid: () => void;
+  /**
+   * The id of the bill whose payment Urungkan just took back, once the
+   * bills show it unpaid again: its Bayar gets the focus if the focus was
+   * lost with the paid name (useFocusAfterPayment), if any.
+   */
+  unpaid: string | null;
+  markUnpaid: (billId: string) => void;
+  clearUnpaid: () => void;
 };
 
 const BillEditorContext = createContext<BillEditor | null>(null);
@@ -67,12 +75,14 @@ export function BillEditorProvider({ children }: { children: ReactNode }) {
   const [deleted, setDeleted] = useState<string | null>(null);
   const [paying, setPaying] = useState<BillStatus | null>(null);
   const [paid, setPaid] = useState<string | null>(null);
+  const [unpaid, setUnpaid] = useState<string | null>(null);
   useResetOnHide(() => {
     setEditor(CLOSED);
     setDeleting(null);
     setDeleted(null);
     setPaying(null);
     setPaid(null);
+    setUnpaid(null);
   });
 
   const value: BillEditor = {
@@ -95,6 +105,9 @@ export function BillEditorProvider({ children }: { children: ReactNode }) {
     paid,
     markPaid: setPaid,
     clearPaid: () => setPaid(null),
+    unpaid,
+    markUnpaid: setUnpaid,
+    clearUnpaid: () => setUnpaid(null),
   };
   return <BillEditorContext value={value}>{children}</BillEditorContext>;
 }

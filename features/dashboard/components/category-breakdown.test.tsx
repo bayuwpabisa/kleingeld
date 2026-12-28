@@ -15,7 +15,10 @@ import type { CategoryTotal, TransactionDto } from "@/schemas/transaction";
 import { renderWithProviders } from "@/test/render-with-providers";
 import { CHART_LOAD_TIMEOUT } from "@/test/timeouts";
 
-import { CategoryBreakdown } from "./category-breakdown";
+import {
+  CategoryBreakdown,
+  CategoryBreakdownSkeleton,
+} from "./category-breakdown";
 
 jest.mock("@/lib/api/client", () => ({
   ...jest.requireActual("@/lib/api/client"),
@@ -286,6 +289,18 @@ describe("CategoryBreakdown without the server's data", () => {
     expect(
       within(section()).queryByRole("button", { name: /Lihat (tabel|grafik)/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it("has the same card in the page's Suspense fallback", () => {
+    renderWithProviders(<CategoryBreakdownSkeleton />);
+
+    expect(section()).toHaveAttribute("aria-busy", "true");
+    expect(within(section()).getByText("Lihat tabel")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    expect(within(section()).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(section()).queryByRole("figure")).not.toBeInTheDocument();
   });
 
   it("says when it fails to load, and loads again on Coba lagi", async () => {

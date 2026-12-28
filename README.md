@@ -186,13 +186,26 @@ curl -b cookies.txt "http://localhost:3000/api/transactions?pageSize=5"
 
 ### Client state
 
-Data from the API is server state and lives in TanStack Query: hooks in `features/<name>/api/` call `apiFetch` (`lib/api/client.ts`), which turns error answers into `ApiError`. Redux Toolkit holds client UI state only: the toast (`useToast()`) and which transaction dialog is open on desktop; `app/providers.tsx` creates one store and one QueryClient per mount. A failed refetch while data is on screen shows a toast; a 401 sends the user back to sign in.
+Data from the API is server state and lives in TanStack Query: hooks in `features/<name>/api/` call `apiFetch` (`lib/api/client.ts`), which turns error answers into `ApiError`. Redux Toolkit holds client UI state only: the toast (`useToast()`) and which transaction dialog is open on desktop; `app/providers.tsx` creates one store and one QueryClient per mount. A failed refetch while data is on screen shows a toast; a 401 sends the user back to sign in. Signing out opens the landing page with a full page load, because Next.js keeps visited pages hidden in the DOM and those still hold the user's name and email.
 
 Adding, editing and deleting transactions is optimistic: the list changes at once, goes back if the server refuses (with a toast and, for network errors, Coba lagi), and refetches when done. Deleting can be undone from its toast. The form (React Hook Form) validates with the same Zod schema as the API. On desktop it opens in a dialog from any page; on phones it is a page (`/transactions/new`, `/transactions/[id]/edit`).
 
 The transactions page keeps its search, filters (period, category, type), order and page in the URL, with the same names as the API, so a filtered list can be bookmarked and shared (`/transactions?q=kopi&type=expense&sort=amount`). Changes use the browser's history API, which Next.js syncs with `useSearchParams`: no server round trip, and Back returns to the previous filters. The search waits until typing stops (300 ms), and a request whose answer is no longer wanted is cancelled through its `AbortSignal`. Desktop pages through a table; phones load more rows with "Muat lebih banyak". Optimistic changes follow each cached list's filters and order, so a new row only appears in lists it belongs to.
 
 The dashboard, the Budget page, the Bills page and the category list in Settings are Server Components that run the same queries as the API on the server and hand the results to the query cache (`HydrationBoundary`), each part behind its own `<Suspense>` with a skeleton of the same height. Budget, bill and category changes are not optimistic: the forms are short and rarely used, so Simpan (or Tandai dibayar) waits for the server, and a refused field is shown under that field. A renamed or deleted category refetches the transactions, budgets and bills too, since they show its name and icon. A budget's usage and a bill's payments come from transactions, so every transaction change also refetches the budgets and the bills. Undoing the delete of a bill's payment pays that month again through the bill, so the link comes back.
+
+## Tests
+
+1,458 tests in 131 files run with Jest, React Testing Library and jest-axe. Component tests work through what a user sees and does (roles, labels, keyboard, focus), and any `console.error` fails the test that caused it. Database code runs on PGlite, a real Postgres in memory, with the same migrations as the live database.
+
+CI runs them with coverage and fails when it drops below the limits in [jest.config.mjs](jest.config.mjs). The six files with the rules for money, dates, budgets and bills each have their own limit, so a lost test there cannot hide behind the total:
+
+| Limit (and measured on 28 Dec 2026) | Statements | Branches | Functions | Lines |
+|---|---|---|---|---|
+| Six core rule files, each | 100% | 69–100% | 100% | 100% |
+| All other app code together | 92% (92.5%) | 94% (94.3%) | 95% (95.8%) | 92% (92.9%) |
+
+The branches the core files miss are fallbacks that only satisfy TypeScript's index checks. Of the statements no test reaches, about five in six are in pages, async Server Components and the sign-in set-up, which these tests do not load; the end-to-end tests planned for v1.0 will cover those flows.
 
 ## Performance
 
@@ -254,6 +267,8 @@ Fixed during the audit:
 - After a delete, focus fell back to the top of the page, and the "Urungkan" toast closed after 4 seconds, often before a keyboard or screen reader user could reach it. Focus now moves to the item in the deleted one's place, and a toast with an action stays until it is closed or replaced (toasts without an action still close after 4 seconds).
 - The toast sits at the end of the page, so from the transactions list "Urungkan" was 45 presses of Tab away. F8 now moves focus to the toast's action (shown as a small hint beside it on wider screens, and named with `aria-keyshortcuts`), Esc inside the toast closes it, and focus goes back to where it was. The focus ring inside the toast was the brand green on the toast's dark fill, 2.85:1 in light and 1.81:1 in dark (3:1 is needed); it now uses the toast's text colour, 16.5:1 and 15.7:1. Checked with real key presses in Chrome 158 on the transactions, budget and bills pages at 390, 1024 and 1440 px in light and dark (also the "Coba lagi" toast after a failed delete, at 1440 and 1024 px), in Edge 158 at 1440 px light (transactions) and 390 px dark (all three pages), and with emulated forced colors at 1440 px light.
 
+Fixed since v0.3, with tests: after "Urungkan" brought back a deleted transaction or took back a bill's payment, focus could fall back to the top of the page, because the control that held it was gone. It now moves to the restored row, or to the bill's Bayar button. Paying off an installment with a late month lost the focus in the same way; it now moves to the installment's name.
+
 Not checked yet: a screen reader (NVDA), Windows high contrast itself (only emulated), Safari, and real phones.
 
 ### Browsers
@@ -286,6 +301,7 @@ Every response carries these headers, set in [lib/security-headers.ts](lib/secur
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Generate route types, then `tsc --noEmit` |
 | `npm test` | Jest (`npm run test:watch` for watch mode); database tests run on PGlite, so no database is needed |
+| `npm run test:coverage` | All tests with coverage; fails below the limits in `jest.config.mjs` (also runs in CI) |
 | `npm run format` / `npm run format:check` | Prettier |
 | `npm run lighthouse` | Lighthouse on `/` and `/login` against the budgets (after `npm run build`; also runs in CI) |
 | `npm run lighthouse:app` | Lighthouse on the signed-in pages (after `npm run build`; needs the database and resets the demo data) |

@@ -6,7 +6,9 @@ import { useAppDispatch } from "@/lib/store/hooks";
 import {
   deleteConfirmed,
   deleteFailed,
+  restoreSettled,
 } from "@/lib/store/transaction-editor-slice";
+import type { TransactionDto } from "@/schemas/transaction";
 
 import { removeTransaction } from "./cache";
 import { transactionKeys } from "./keys";
@@ -31,15 +33,23 @@ import { useCreateTransaction } from "./use-create-transaction";
  * row that comes back (lib/use-focus-after-delete.ts). It sits here, not on
  * `mutate()`: the phone's edit page is hidden by then, and `mutate()`
  * callbacks only run while a component still listens.
+ *
+ * Urungkan tells the slice too, once the lists have loaded again: the
+ * control that held the focus may go when the row comes back (the empty
+ * list's action), so the list gives the focus to that row
+ * (use-focus-after-transaction-restore.ts).
  */
 export function useDeleteTransaction() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const dispatch = useAppDispatch();
+  const onRefetched = (saved: TransactionDto | undefined) =>
+    dispatch(restoreSettled(saved?.id ?? null));
   const restore = useCreateTransaction({
     successMessage: "Transaksi dikembalikan",
+    onRefetched,
   });
-  const restorePayment = useRestoreBillPayment();
+  const restorePayment = useRestoreBillPayment({ onRefetched });
 
   const mutation = useMutation({
     mutationFn: deleteTransaction,

@@ -63,6 +63,13 @@ describe("matchesFilters", () => {
     expect(matchesFilters(row, { q: "teh" })).toBe(false);
   });
 
+  it("searches the category name of a row without a note", () => {
+    const noNote = t("b", "2026-11-10");
+
+    expect(matchesFilters(noNote, { q: "makan" })).toBe(true);
+    expect(matchesFilters(noNote, { q: "kopi" })).toBe(false);
+  });
+
   it("checks type, category and both ends of the range", () => {
     expect(matchesFilters(row, { type: "expense" })).toBe(true);
     expect(matchesFilters(row, { type: "income" })).toBe(false);
@@ -115,6 +122,41 @@ describe("sortTransactions", () => {
         (x) => x.id,
       ),
     ).toEqual(["small", "big-new", "big-old"]);
+  });
+
+  // The input runs against the expected order: sort is stable, so a missing
+  // tie-breaker would leave it as it came.
+  it("breaks a tie on amount and date by the newest entry, then by id", () => {
+    const later = { amount: 500, createdAt: "2026-11-04T10:00:00.000Z" };
+    const sameEntry = { amount: 500 };
+
+    expect(
+      sortTransactions(
+        [t("b", "2026-11-04", sameEntry), t("a", "2026-11-04", later)],
+        query({ sort: "amount" }),
+      ).map((x) => x.id),
+    ).toEqual(["a", "b"]);
+    expect(
+      sortTransactions(
+        [t("a", "2026-11-04", sameEntry), t("b", "2026-11-04", sameEntry)],
+        query({ sort: "amount" }),
+      ).map((x) => x.id),
+    ).toEqual(["b", "a"]);
+  });
+
+  it("breaks a tie on date and entry time by id, in the list's order", () => {
+    expect(
+      sortTransactions(
+        [t("b", "2026-11-04"), t("a", "2026-11-04")],
+        query({ order: "asc" }),
+      ).map((x) => x.id),
+    ).toEqual(["a", "b"]);
+    expect(
+      sortTransactions(
+        [t("a", "2026-11-04"), t("b", "2026-11-04")],
+        query(),
+      ).map((x) => x.id),
+    ).toEqual(["b", "a"]);
   });
 });
 

@@ -7,6 +7,7 @@ import { insertTransaction } from "./cache";
 import {
   cachedCategory,
   failureToast,
+  listsRefetched,
   refetchAfterChange,
   restoreLists,
   snapshotLists,
@@ -16,6 +17,18 @@ import { createTransaction } from "./requests";
 
 let optimisticCount = 0;
 
+type CreateOptions = {
+  successMessage?: string;
+  /**
+   * After the save settled and the lists have loaded again, with the
+   * server's copy (undefined when it failed). The rows then carry the
+   * server's id, not the temporary one. It does not wait for the totals,
+   * budgets and bills, which may come later; the mutation itself settles
+   * only once those are back too.
+   */
+  onRefetched?: (saved: TransactionDto | undefined) => void;
+};
+
 /**
  * Adds a transaction. It appears in the lists at once (with a temporary
  * "optimistic-" id) and is replaced by the server's copy on the refetch.
@@ -24,7 +37,8 @@ let optimisticCount = 0;
  */
 export function useCreateTransaction({
   successMessage = "Transaksi disimpan",
-}: { successMessage?: string } = {}) {
+  onRefetched,
+}: CreateOptions = {}) {
   const queryClient = useQueryClient();
   const toast = useToast();
 
@@ -59,8 +73,13 @@ export function useCreateTransaction({
     onSuccess() {
       toast.show({ message: successMessage });
     },
-    onSettled() {
-      return refetchAfterChange(queryClient);
+    async onSettled(saved) {
+      const done = refetchAfterChange(queryClient);
+      if (onRefetched) {
+        await listsRefetched(queryClient);
+        onRefetched(saved);
+      }
+      await done;
     },
   });
 

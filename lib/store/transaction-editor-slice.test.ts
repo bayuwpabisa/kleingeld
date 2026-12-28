@@ -7,6 +7,8 @@ import {
   deleteRequested,
   editorClosed,
   editorOpened,
+  restoredHandled,
+  restoreSettled,
 } from "./transaction-editor-slice";
 
 const state = (store: ReturnType<typeof makeStore>) =>
@@ -19,6 +21,7 @@ describe("transaction editor slice", () => {
       deleteId: null,
       deletedId: null,
       failed: false,
+      restored: null,
     });
   });
 
@@ -44,6 +47,7 @@ describe("transaction editor slice", () => {
       deleteId: "t1",
       deletedId: null,
       failed: false,
+      restored: null,
     });
 
     store.dispatch(deleteClosed());
@@ -62,6 +66,7 @@ describe("transaction editor slice", () => {
       deleteId: null,
       deletedId: "t1",
       failed: false,
+      restored: null,
     });
 
     store.dispatch(deletedHandled("t1"));
@@ -120,5 +125,26 @@ describe("transaction editor slice", () => {
     store.dispatch(deletedHandled("t1"));
 
     expect(state(store).deletedId).toBe("t2");
+  });
+
+  // Urungkan after a delete: once the lists have loaded again, the list shown
+  // gives the focus to the row that came back, if the focus was lost
+  // (features/transactions/components/use-focus-after-transaction-restore.ts).
+  it("remembers a settled undo until a list has dealt with the focus", () => {
+    const store = makeStore();
+
+    store.dispatch(restoreSettled("t9"));
+    expect(state(store).restored).toStrictEqual({ id: "t9" });
+
+    store.dispatch(restoredHandled());
+    expect(state(store).restored).toBeNull();
+  });
+
+  it("remembers a failed undo without an id", () => {
+    const store = makeStore();
+
+    store.dispatch(restoreSettled(null));
+
+    expect(state(store).restored).toStrictEqual({ id: null });
   });
 });

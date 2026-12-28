@@ -60,17 +60,20 @@ export function Bills({ today }: { today: string }) {
 
 const payButtonId = (billId: string) => `bayar-${billId}`;
 const paidNameId = (billId: string) => `dibayar-${billId}`;
+const installmentNameId = (billId: string) => `cicilan-ubah-${billId}`;
 
 /**
  * Where the focus goes after paying: the bill's Bayar while it still has a
- * month to pay (a late one), else its name under this month's payments.
+ * month to pay (a late one), else its name under this month's payments, else
+ * its name under Cicilan: an installment paid off with a month that is not
+ * this one (late, or paid ahead) is in neither of the first two.
  */
 function focusAfterPayment(billId: string, bills: readonly BillStatus[]) {
-  const { unpaid, paidThisMonth } = billSections(bills);
-  if (unpaid.some((bill) => bill.id === billId)) return payButtonId(billId);
-  if (paidThisMonth.some((bill) => bill.id === billId)) {
-    return paidNameId(billId);
-  }
+  const { unpaid, paidThisMonth, installments } = billSections(bills);
+  const isPaidBill = (bill: BillStatus) => bill.id === billId;
+  if (unpaid.some(isPaidBill)) return payButtonId(billId);
+  if (paidThisMonth.some(isPaidBill)) return paidNameId(billId);
+  if (installments.some(isPaidBill)) return installmentNameId(billId);
   return null;
 }
 
@@ -431,7 +434,12 @@ function InstallmentCard({ bill, today }: { bill: BillStatus; today: string }) {
   return (
     <li className={installmentCardClasses}>
       <div className="flex h-6 items-center justify-between gap-3">
-        <BillName bill={bill} place="cicilan" nameId={nameId} />
+        <BillName
+          bill={bill}
+          place="cicilan"
+          nameId={nameId}
+          buttonId={installmentNameId(bill.id)}
+        />
         <p className="flex shrink-0 items-center gap-1 text-sm text-fg-muted">
           {paidOff && (
             <CircleCheck

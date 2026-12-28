@@ -19,7 +19,7 @@ import {
 import { renderWithProviders } from "@/test/render-with-providers";
 
 import { billKeys } from "../api/keys";
-import { dueDateOf } from "../bill-schedule";
+import { billSchedule, dueDateOf } from "../bill-schedule";
 import { BillEditorProvider } from "./bill-editor";
 import { Bills } from "./bills";
 
@@ -42,27 +42,32 @@ let bills: BillStatus[];
 let listFails: boolean;
 
 /**
- * The bill once `payment` is recorded: this month paid, or for a late month
- * the one after it next (skipping this month when it is paid already).
+ * The bill with every month up to `last` paid, besides this month's payment
+ * if it has one. What is next comes from the app's own schedule: nothing,
+ * once an installment's last month is paid.
  */
-function afterPayment(bill: BillStatus, payment: BillPaymentInput) {
-  if (payment.period === bill.thisMonth?.period) {
-    return paidThisMonth(bill, payment.amount);
-  }
-  let period = addMonths(payment.period, 1);
-  if (period === bill.thisMonth?.period && bill.thisMonth.payment) {
-    period = addMonths(period, 1);
-  }
-  return {
-    ...bill,
-    paidCount: bill.paidCount + 1,
-    overdueCount: bill.overdueCount - 1,
-    next: {
+function paidThrough(bill: BillStatus, last: string): BillStatus {
+  const payments = bill.thisMonth?.payment ? [bill.thisMonth.payment] : [];
+  for (
+    let period = bill.firstPeriod;
+    period <= last;
+    period = addMonths(period, 1)
+  ) {
+    payments.push({
       period,
-      dueDate: dueDateOf(period, bill.dueDay),
-      installment: null,
-    },
-  };
+      transactionId: `payment-${period}`,
+      amount: bill.amount,
+      date: dueDateOf(period, bill.dueDay),
+    });
+  }
+  return { ...bill, ...billSchedule(bill, payments, TODAY) };
+}
+
+/** The bill once `payment` is recorded, for this month or another one. */
+function afterPayment(bill: BillStatus, payment: BillPaymentInput) {
+  return payment.period === bill.thisMonth?.period
+    ? paidThisMonth(bill, payment.amount)
+    : paidThrough(bill, payment.period);
 }
 
 function conflict(message: string) {
@@ -183,6 +188,14 @@ async function nextFrames() {
         new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
     );
   }
+}
+
+/** After a payment: the dialog is gone and the focus had its frame to move. */
+async function dialogClosed() {
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+  await nextFrames();
 }
 
 const writes = (method: string) =>
@@ -386,6 +399,106 @@ describe("Bayar", () => {
     ).toBeInTheDocument();
   });
 
+  describe("focus after Urungkan", () => {
+    const paidName = () =>
+      screen.getByRole("button", { name: "Ubah tagihan Paket data" });
+
+    /** Pays Paket data; the focus is on its name under Sudah dibayar. */
+    async function payPaket() {
+      const { dialog } = await openPay("Paket data");
+      await confirm(dialog);
+      await waitFor(() => expect(paidName()).toHaveFocus());
+    }
+
+    async function undoWithKeyboard() {
+      await userEvent.keyboard("{F8}");
+      expect(screen.getByRole("button", { name: "Urungkan" })).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
+    }
+
+    // Urungkan gives the focus back to the paid name, which goes once the
+    // month is unpaid again: the focus fell to the page (plan 2026-11-23,
+    // U1). The bill's Bayar takes it instead.
+    it("gives the focus to Bayar once the month is unpaid again", async () => {
+      setup();
+      await payPaket();
+
+      await undoWithKeyboard();
+
+      const bayar = await within(unpaidList()).findByRole("button", {
+        name: "Bayar Paket data",
+      });
+      await waitFor(() => expect(bayar).toHaveFocus());
+    });
+
+    it("leaves the focus where it went while Urungkan was on its way", async () => {
+      setup();
+      await payPaket();
+      const request = holdNext("DELETE");
+      await undoWithKeyboard();
+      const laptop = screen.getByRole("button", {
+        name: "Bayar Cicilan laptop",
+      });
+      act(() => laptop.focus());
+
+      request.release();
+
+      await within(unpaidList()).findByRole("button", {
+        name: "Bayar Paket data",
+      });
+      await screen.findByText("Tagihan kembali belum dibayar");
+      await nextFrames();
+      expect(laptop).toHaveFocus();
+    });
+
+    it("keeps the focus on the paid bill when Urungkan fails", async () => {
+      setup();
+      await payPaket();
+      const request = holdNext("DELETE");
+      await undoWithKeyboard();
+
+      request.fail(
+        new ApiError({ status: 500, code: "unknown", message: "x" }),
+      );
+
+      expect(
+        await screen.findByText(
+          "Transaksi gagal dihapus. Periksa koneksi lalu coba lagi.",
+        ),
+      ).toBeInTheDocument();
+      await nextFrames();
+      expect(paidName()).toHaveFocus();
+    });
+
+    // Left through the nav (its link keeps the focus) before the undo was
+    // done: coming back does not pull the focus into the page.
+    it("does not take the focus when the page shows again", async () => {
+      const hiddenPage = (mode: "visible" | "hidden") => (
+        <>
+          <button type="button">Dashboard</button>
+          <Activity mode={mode}>{page()}</Activity>
+        </>
+      );
+      const { rerender } = renderWithProviders(hiddenPage("visible"));
+      await payPaket();
+      const request = holdNext("DELETE");
+      await undoWithKeyboard();
+      const nav = screen.getByRole("button", { name: "Dashboard" });
+      act(() => nav.focus());
+      rerender(hiddenPage("hidden"));
+
+      request.release();
+      await screen.findByText("Tagihan kembali belum dibayar");
+      rerender(hiddenPage("visible"));
+
+      await within(unpaidList()).findByRole("button", {
+        name: "Bayar Paket data",
+      });
+      await nextFrames();
+      expect(nav).toHaveFocus();
+    });
+  });
+
   it("checks the amount and the date before sending anything", async () => {
     setup();
     const { dialog } = await openPay("Paket data");
@@ -419,6 +532,61 @@ describe("Bayar", () => {
     expect(
       screen.queryByText("Tagihan ditandai dibayar. Transaksi dibuat."),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows a refusal on the field it concerns", async () => {
+    setup();
+    const { dialog } = await openPay("Paket data");
+    const request = holdNext("POST");
+    await confirm(dialog);
+    request.fail(
+      new ApiError({
+        status: 400,
+        code: "validation_error",
+        message: "Data tidak valid",
+        fieldErrors: { date: ["Tanggal tidak valid"] },
+      }),
+    );
+
+    await waitFor(
+      () =>
+        expect(dateField(dialog)).toHaveAccessibleDescription(
+          "Tanggal tidak valid",
+        ),
+      { timeout: 1000 },
+    );
+    expect(dateField(dialog)).toHaveFocus();
+    // The field says it; the general message above the buttons stays away.
+    expect(dialog).not.toHaveTextContent("Data tidak valid");
+  });
+
+  it("says why when the bill is gone, deleted in another tab", async () => {
+    setup();
+    const { dialog } = await openPay("Paket data");
+    const request = holdNext("POST");
+    await confirm(dialog);
+    request.fail(
+      new ApiError({
+        status: 404,
+        code: "not_found",
+        message: "Data tidak ditemukan",
+      }),
+    );
+
+    expect(
+      await within(dialog).findByRole("alert", {}, { timeout: 1000 }),
+    ).toHaveTextContent("Data tidak ditemukan");
+  });
+
+  it("closes with Tutup, paying nothing", async () => {
+    setup();
+    const { dialog } = await openPay("Paket data");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Tutup" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(writes("POST")).toHaveLength(0);
   });
 
   it("stays open and says so when the connection fails", async () => {
@@ -512,6 +680,82 @@ describe("Bayar", () => {
       within(unpaidList()).getByRole("button", { name: "Bayar Paket data" }),
     ).toBe(button);
     expect(button).toHaveFocus();
+  });
+
+  // Paid off with a month that is not this one, an installment is neither
+  // still to pay nor paid this month: only its card under Cicilan is left
+  // (plan 2026-11-23, U5a).
+  describe("focus after the last installment", () => {
+    /** 12 installments, 11 paid; the last one is for the month `last`. */
+    const lastInstallment = (last: string) =>
+      paidThrough(
+        installmentBill("Cicilan laptop", {
+          id: LAPTOP_ID,
+          paidBefore: 11,
+          firstPeriod: last,
+          thisMonth: null,
+        }),
+        addMonths(last, -1),
+      );
+    const cardName = () =>
+      within(screen.getByRole("list", { name: "Cicilan" })).getByRole(
+        "button",
+        { name: "Ubah tagihan Cicilan laptop" },
+      );
+
+    async function payLaptop() {
+      setup();
+      const { dialog } = await openPay("Cicilan laptop");
+      await confirm(dialog);
+      await screen.findByText("Semua angsuran sudah dibayar");
+      await dialogClosed();
+    }
+
+    it.each([
+      ["late", "2026-10"],
+      ["ahead", "2026-12"],
+    ])("moves to its name under Cicilan when paid %s", async (_when, last) => {
+      bills = [lastInstallment(last)];
+      await payLaptop();
+
+      expect(cardName()).toHaveFocus();
+    });
+
+    it("stays on that name when the payment is undone", async () => {
+      bills = [lastInstallment("2026-10")];
+      await payLaptop();
+      expect(cardName()).toHaveFocus();
+
+      await userEvent.keyboard("{F8}{Enter}");
+
+      await screen.findByRole("button", { name: "Bayar Cicilan laptop" });
+      await screen.findByText("Tagihan kembali belum dibayar");
+      await nextFrames();
+      expect(cardName()).toHaveFocus();
+    });
+  });
+
+  it("moves focus to the main content when the bill is gone", async () => {
+    renderWithProviders(
+      <main id="konten" tabIndex={-1}>
+        {page()}
+      </main>,
+    );
+    const { dialog } = await openPay("Paket data");
+    // Deleted in another tab right after the payment, before the list loads.
+    const answer = fetchApi.getMockImplementation();
+    fetchApi.mockImplementation(async (path, init) => {
+      const result = await answer?.(path, init);
+      if (init?.method === "POST") {
+        bills = bills.filter((bill) => bill.id !== PAKET_ID);
+      }
+      return result;
+    });
+    await confirm(dialog);
+    await dialogClosed();
+
+    expect(screen.queryByText("Paket data")).not.toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveFocus();
   });
 
   it("leaves focus on Bayar when the list fails to load again", async () => {

@@ -1,9 +1,14 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 
 import { AddTransactionButton } from "@/components/app-shell/add-transaction-button";
-import { apiFetch } from "@/lib/api/client";
+import { ApiError, apiFetch } from "@/lib/api/client";
+import {
+  editorOpened,
+  type EditorTarget,
+} from "@/lib/store/transaction-editor-slice";
 import type { CategoryDto } from "@/schemas/category";
 import type { TransactionDto, TransactionInput } from "@/schemas/transaction";
 import { nextFrame } from "@/test/next-frame";
@@ -41,6 +46,8 @@ const categories: CategoryDto[] = [
 
 let server: TransactionDto[];
 let nextId: number;
+/** While set, every summary request waits for it (holdSummary). */
+let summaryHeld: Promise<void> | null;
 
 function toDto(id: string, input: TransactionInput): TransactionDto {
   const category = categories.find((c) => c.id === input.categoryId);
@@ -65,6 +72,7 @@ function toDto(id: string, input: TransactionInput): TransactionDto {
 beforeEach(() => {
   setUrl("/transactions");
   nextId = 1;
+  summaryHeld = null;
   server = [
     toDto("00000000-0000-4000-8000-000000000001", {
       type: "expense",
@@ -80,6 +88,7 @@ beforeEach(() => {
     const id = path.split("/")[3]?.split("?")[0];
     if (path === "/api/categories") return categories;
     if (path.startsWith("/api/transactions/summary")) {
+      await summaryHeld;
       const sum = (type: string) => {
         const rows = server.filter((t) => t.type === type);
         return {
@@ -94,6 +103,18 @@ beforeEach(() => {
     // The list: "/api/transactions", with or without a query string.
     if (method === "GET" && /^\/api\/transactions(\?|$)/.test(path)) {
       return { data: server, page: 1, pageSize: 20, total: server.length };
+    }
+    // Paying a month of the bill again (Urungkan after deleting a payment).
+    if (method === "POST" && path === `/api/bills/${INTERNET_BILL}/payments`) {
+      nextId += 1;
+      const created: TransactionDto = {
+        ...billPayment(),
+        id: `00000000-0000-4000-8000-00000000000${nextId}`,
+        date: body.date,
+        amount: body.amount,
+      };
+      server = [created, ...server];
+      return created;
     }
     if (method === "POST") {
       nextId += 1;
@@ -131,6 +152,10 @@ function setup() {
 
 const table = () => screen.getByRole("table", { name: "Daftar transaksi" });
 
+/** The API calls that would change something on the server. */
+const writes = () =>
+  fetchApi.mock.calls.filter(([, init]) => (init?.method ?? "GET") !== "GET");
+
 /** Three rows, newest first: Pertama, Kedua, Ketiga. */
 function threeRows() {
   server = ["Pertama", "Kedua", "Ketiga"].map((note, index) =>
@@ -144,12 +169,50 @@ function threeRows() {
   );
 }
 
+const INTERNET_BILL = "0b6e5f00-0000-4000-8000-0000000000b1";
+
+/** The transaction that paid November of the bill "Internet rumah". */
+function billPayment(): TransactionDto {
+  return {
+    ...toDto("00000000-0000-4000-8000-000000000201", {
+      type: "expense",
+      categoryId: MAKAN,
+      amount: 330_000,
+      date: "2026-11-05",
+      note: "Internet rumah",
+    }),
+    bill: { id: INTERNET_BILL, period: "2026-11", name: "Internet rumah" },
+  };
+}
+
 /**
  * The focus moves a frame after the row goes. 1 s is plenty, and a failure
  * then reads as one (waitFor's 5 s equals the test's own limit).
  */
 const expectFocusOn = (element: () => HTMLElement) =>
   waitFor(() => expect(element()).toHaveFocus(), { timeout: 1000 });
+
+/**
+ * Once nothing loads or saves any more, holds every summary request from
+ * then on, so the list comes back first; the result lets them through and
+ * waits until everything has settled again.
+ */
+async function holdSummary(queryClient: QueryClient) {
+  const settled = () =>
+    waitFor(() => {
+      expect(queryClient.isFetching()).toBe(0);
+      expect(queryClient.isMutating()).toBe(0);
+    });
+  await settled();
+  let release = () => {};
+  summaryHeld = new Promise((resolve) => {
+    release = resolve;
+  });
+  return async () => {
+    release();
+    await settled();
+  };
+}
 
 async function confirmDelete() {
   const dialog = await screen.findByRole("dialog", {
@@ -190,6 +253,45 @@ describe("transaction dialogs (desktop)", () => {
     );
     expect(within(table()).getByText("Kopi")).toBeInTheDocument();
     expect(await screen.findByText("Transaksi disimpan")).toBeInTheDocument();
+  });
+
+  // Checked right after the click, not with waitFor: closing is immediate,
+  // and a dialog that stays then fails as itself, not as a timeout.
+  it("closes the add dialog with Tutup, saving nothing", async () => {
+    const { store } = setup();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Tambah transaksi" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Tambah transaksi",
+    });
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Tutup" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(store.getState().transactionEditor.editor.mode).toBe("closed");
+    expect(writes()).toStrictEqual([]);
+  });
+
+  it("closes the delete question with Batal, deleting nothing", async () => {
+    const { store } = setup();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Hapus Makan siang" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Hapus transaksi ini?",
+    });
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Batal" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(store.getState().transactionEditor.deleteId).toBeNull();
+    expect(writes()).toStrictEqual([]);
+    expect(within(table()).getByText("Makan siang")).toBeInTheDocument();
   });
 
   it("edits a row from its Ubah button", async () => {
@@ -266,6 +368,95 @@ describe("transaction dialogs (desktop)", () => {
     expect(
       screen.queryByRole("dialog", { name: "Ubah transaksi" }),
     ).not.toBeInTheDocument();
+  });
+
+  // Opened without the list around it, so nothing is in the cache yet.
+  describe("while the form's data loads", () => {
+    const ROW = "00000000-0000-4000-8000-000000000001";
+
+    function openEditor(target: EditorTarget) {
+      const { store } = renderWithProviders(<TransactionDialogs />);
+      act(() => {
+        store.dispatch(editorOpened(target));
+      });
+      return screen.getByRole("dialog");
+    }
+
+    /** The first request for this path fails; later ones get answers. */
+    function failOnce(failing: string) {
+      const answer = fetchApi.getMockImplementation();
+      if (!answer) throw new Error("No API mock");
+      let failed = false;
+      fetchApi.mockImplementation(async (path, init) => {
+        if (path === failing && !failed) {
+          failed = true;
+          throw new ApiError({ status: 500, code: "unknown", message: "x" });
+        }
+        return answer(path, init);
+      });
+    }
+
+    // 1 s, so a retry that does nothing fails as itself (see expectFocusOn).
+    const findAmount = (dialog: HTMLElement) =>
+      within(dialog).findByRole(
+        "textbox",
+        { name: "Nominal" },
+        { timeout: 1000 },
+      );
+
+    it("shows the form's skeleton until the transaction is there", async () => {
+      const answer = fetchApi.getMockImplementation();
+      if (!answer) throw new Error("No API mock");
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      fetchApi.mockImplementation(async (path, init) => {
+        if (path === `/api/transactions/${ROW}`) await held;
+        return answer(path, init);
+      });
+      const dialog = openEditor({ mode: "edit", id: ROW });
+
+      const status = within(dialog).getByRole("status");
+      expect(status).toHaveTextContent("Memuat formulir…");
+      expect(status.parentElement).toHaveAttribute("aria-busy", "true");
+      expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+
+      release();
+      expect(await findAmount(dialog)).toHaveValue("35.000");
+    });
+
+    it("says when the transaction fails to load, and loads it on Coba lagi", async () => {
+      failOnce(`/api/transactions/${ROW}`);
+      const dialog = openEditor({ mode: "edit", id: ROW });
+
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Transaksi gagal dimuat. Periksa koneksi lalu coba lagi.",
+      );
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Coba lagi" }),
+      );
+
+      expect(await findAmount(dialog)).toHaveValue("35.000");
+      expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("says when the categories fail to load, and loads them on Coba lagi", async () => {
+      failOnce("/api/categories");
+      const dialog = openEditor({ mode: "create" });
+
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Kategori gagal dimuat. Periksa koneksi lalu coba lagi.",
+      );
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Coba lagi" }),
+      );
+
+      expect(await findAmount(dialog)).toHaveValue("");
+      expect(
+        within(dialog).getByRole("option", { name: "Makan" }),
+      ).toBeInTheDocument();
+    });
   });
 
   // The row that held the focus is gone after a delete; without a new place
@@ -348,10 +539,108 @@ describe("transaction dialogs (desktop)", () => {
       expect(
         await screen.findByText("Transaksi dikembalikan"),
       ).toBeInTheDocument();
-      expect(
-        await within(table()).findByRole("button", { name: "Ubah Kedua" }),
-      ).toBeInTheDocument();
+      // The row is back for good (the server's id, not the temporary one)
+      // and the list has dealt with the undo: the focus, on the row next to
+      // it, was never lost, so it stays.
+      await waitFor(() =>
+        expect(
+          within(table()).getByRole("button", { name: "Ubah Kedua" }),
+        ).not.toHaveAttribute(
+          "data-focus-id",
+          expect.stringMatching(/^optimistic-/),
+        ),
+      );
+      await nextFrame();
       expect(screen.getByRole("button", { name: "Ubah Ketiga" })).toHaveFocus();
+    });
+
+    // The empty list's Tambah transaksi held the focus, and goes when the row
+    // comes back; without a new place the focus fell to the page (U1, flow b).
+    it("goes to the row that came back when the list had become empty", async () => {
+      setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Makan siang" }),
+      );
+      await confirmDelete();
+      await expectFocusOn(() =>
+        screen.getByRole("link", { name: "Tambah transaksi" }),
+      );
+
+      await userEvent.keyboard("{F8}");
+      await userEvent.keyboard("{Enter}");
+
+      await expectFocusOn(() =>
+        within(table()).getByRole("button", { name: "Ubah Makan siang" }),
+      );
+    });
+
+    // A bill's payment comes back by paying the month again, not at once
+    // like other rows; the empty list's action goes all the same (flow c).
+    it("goes to a bill's payment that came back the same way", async () => {
+      server = [billPayment()];
+      setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Internet rumah" }),
+      );
+      await confirmDelete();
+      await expectFocusOn(() =>
+        screen.getByRole("link", { name: "Tambah transaksi" }),
+      );
+
+      await userEvent.keyboard("{F8}");
+      await userEvent.keyboard("{Enter}");
+
+      await expectFocusOn(() =>
+        within(table()).getByRole("button", { name: "Ubah Internet rumah" }),
+      );
+      expect(fetchApi).toHaveBeenCalledWith(
+        `/api/bills/${INTERNET_BILL}/payments`,
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+
+    // The summary loads again too, and may come back after the list. The
+    // row gets the focus as soon as the list shows it, not once the summary
+    // is back too: until then the focus was on the page (U2c).
+    it("goes to the row that came back before a slow summary has loaded", async () => {
+      const { queryClient } = setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Makan siang" }),
+      );
+      await confirmDelete();
+      await expectFocusOn(() =>
+        screen.getByRole("link", { name: "Tambah transaksi" }),
+      );
+      const release = await holdSummary(queryClient);
+
+      await userEvent.keyboard("{F8}");
+      await userEvent.keyboard("{Enter}");
+
+      await expectFocusOn(() =>
+        within(table()).getByRole("button", { name: "Ubah Makan siang" }),
+      );
+      await release();
+    });
+
+    it("goes to a bill's payment that came back before a slow summary has loaded", async () => {
+      server = [billPayment()];
+      const { queryClient } = setup();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus Internet rumah" }),
+      );
+      await confirmDelete();
+      await expectFocusOn(() =>
+        screen.getByRole("link", { name: "Tambah transaksi" }),
+      );
+      const release = await holdSummary(queryClient);
+
+      await userEvent.keyboard("{F8}");
+      await userEvent.keyboard("{Enter}");
+
+      await expectFocusOn(() =>
+        within(table()).getByRole("button", { name: "Ubah Internet rumah" }),
+      );
+      await release();
     });
   });
 

@@ -94,6 +94,26 @@ describe("SignInOptions", () => {
     ).toBeEnabled();
   });
 
+  // Without a connection the auth client throws instead of answering with an
+  // error.
+  it("lets the user pick a provider again when the network is down", async () => {
+    social.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderOptions();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Lanjut dengan Google" }),
+    );
+
+    expect(
+      await screen.findByText(/Gagal masuk dengan Google/, undefined, {
+        timeout: 1000,
+      }),
+    ).toBeInTheDocument();
+    for (const name of ["Lanjut dengan Google", "Lanjut dengan GitHub"]) {
+      expect(screen.getByRole("button", { name })).toBeEnabled();
+    }
+  });
+
   it("opens the demo account", async () => {
     let finish: (value: Result) => void = () => {};
     demo.mockReturnValue(new Promise((resolve) => (finish = resolve)));

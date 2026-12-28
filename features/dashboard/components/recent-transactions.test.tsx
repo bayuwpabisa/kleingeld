@@ -25,7 +25,10 @@ import type { TransactionDto, TransactionPage } from "@/schemas/transaction";
 import { renderWithProviders } from "@/test/render-with-providers";
 import { PHONE_WIDTH, setViewportWidth } from "@/test/viewport";
 
-import { RecentTransactions } from "./recent-transactions";
+import {
+  RecentTransactions,
+  RecentTransactionsSkeleton,
+} from "./recent-transactions";
 
 jest.mock("@/lib/api/client", () => ({
   ...jest.requireActual("@/lib/api/client"),
@@ -326,6 +329,16 @@ describe("RecentTransactions without the server's data", () => {
       await within(section()).findByText("Catatan 21"),
     ).toBeInTheDocument();
     expect(fetchApi).toHaveBeenCalledWith(LIST_PATH, expect.anything());
+  });
+
+  it("has the same card in the page's Suspense fallback", () => {
+    renderWithProviders(<RecentTransactionsSkeleton />);
+
+    expect(section()).toHaveAttribute("aria-busy", "true");
+    expect(
+      within(section()).getByRole("link", { name: "Lihat semua" }),
+    ).toHaveAttribute("href", "/transactions");
+    expect(rows()).toHaveLength(0);
   });
 
   it("invites a new user to add the first transaction", async () => {

@@ -29,6 +29,7 @@ export function BillDialogs({ today }: { today: string }) {
     closeDelete,
     closePay,
     markPaid,
+    markUnpaid,
     requestDelete,
     markDeleted,
     clearDeleted,
@@ -82,6 +83,7 @@ export function BillDialogs({ today }: { today: string }) {
         today={today}
         onClose={closePay}
         onPaid={markPaid}
+        onUndone={markUnpaid}
       />
     </>
   );

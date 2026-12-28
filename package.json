@@ -13,6 +13,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --experimental-vm-modules --disable-warning=ExperimentalWarning node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules --disable-warning=ExperimentalWarning node_modules/jest/bin/jest.js --watch",
+    "test:coverage": "npm test -- --coverage",
     "lighthouse": "tsx scripts/lighthouse.ts",
     "lighthouse:app": "tsx scripts/lighthouse.ts --app",
     "format": "prettier --write .",

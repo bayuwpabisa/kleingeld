@@ -35,7 +35,10 @@ export function DemoSignInButton({
 
   async function signIn() {
     setBusy(true);
-    const { error } = await authClient.signIn.demo();
+    // Without a connection the client throws; that is a failure like any other.
+    const { error } = await authClient.signIn
+      .demo()
+      .catch((error: unknown) => ({ error }));
     if (error) {
       setBusy(false);
       toast.show({ message: "Gagal masuk ke akun demo. Coba lagi." });

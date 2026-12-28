@@ -499,6 +499,22 @@ describe("deleteBill", () => {
     });
   });
 
+  it("gives the payments oldest month first, whatever order they were made in", async () => {
+    const created = await bill(alice, internet(alice));
+    const first = await pay(alice, created.id, "2026-10");
+    const november = await pay(alice, created.id, "2026-11");
+    // October again, after November: its row is the newest.
+    await deleteTransaction(db, alice.id, first.id);
+    const october = await pay(alice, created.id, "2026-10");
+
+    const snapshot = await deleteBill(db, alice.id, created.id);
+
+    expect(snapshot?.payments).toStrictEqual([
+      { transactionId: october.id, period: "2026-10" },
+      { transactionId: november.id, period: "2026-11" },
+    ]);
+  });
+
   it("does not touch another user's bill or its payments", async () => {
     const bobs = await bill(bob, internet(bob));
     const payment = await pay(bob, bobs.id, "2026-10");

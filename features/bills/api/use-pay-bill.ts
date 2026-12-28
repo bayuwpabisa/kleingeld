@@ -4,6 +4,7 @@ import { useToast } from "@/components/ui/toast";
 import { transactionKeys } from "@/features/transactions/api/keys";
 import {
   failureToast,
+  listsRefetched,
   refetchAfterChange,
 } from "@/features/transactions/api/optimistic";
 import { deleteTransaction } from "@/features/transactions/api/requests";
@@ -15,6 +16,16 @@ import type { TransactionDto } from "@/schemas/transaction";
 import { payBill } from "./requests";
 
 type PayVariables = { billId: string; payment: BillPaymentInput };
+type UndoVariables = { transactionId: string; billId: string };
+
+type PayBillOptions = {
+  /**
+   * After an Urungkan went through and the bills have loaded again, with
+   * the bill's id: the page may give the focus to its Bayar, since the paid
+   * name that held it is gone (useFocusAfterPayment).
+   */
+  onUndone?: (billId: string) => void;
+};
 
 /**
  * Marks a bill's month paid, which adds the expense that pays it. Not
@@ -22,36 +33,36 @@ type PayVariables = { billId: string; payment: BillPaymentInput };
  * failure (409 when the month is not the next one) is left to the dialog.
  * The toast's "Urungkan" deletes that expense, so the month is unpaid again.
  */
-export function usePayBill() {
+export function usePayBill({ onUndone }: PayBillOptions = {}) {
   const queryClient = useQueryClient();
   const toast = useToast();
 
   const undo = useMutation({
-    mutationFn: (transactionId: string) => deleteTransaction(transactionId),
-    onError(error, transactionId) {
-      toast.show(
-        failureToast("dihapus", error, () => undo.mutate(transactionId)),
-      );
+    mutationFn: ({ transactionId }: UndoVariables) =>
+      deleteTransaction(transactionId),
+    onError(error, variables) {
+      toast.show(failureToast("dihapus", error, () => undo.mutate(variables)));
     },
-    onSuccess(_data, transactionId) {
+    onSuccess(_data, { transactionId }) {
       queryClient.removeQueries({
         queryKey: transactionKeys.detail(transactionId),
       });
       toast.show({ message: "Tagihan kembali belum dibayar" });
     },
-    onSettled() {
-      return refetchAfterChange(queryClient);
+    async onSettled(_data, error, { billId }) {
+      await refetchAfterChange(queryClient);
+      if (!error) onUndone?.(billId);
     },
   });
 
   return useMutation({
     mutationFn: ({ billId, payment }: PayVariables) => payBill(billId, payment),
-    onSuccess(transaction) {
+    onSuccess(transaction, { billId }) {
       toast.show({
         message: "Tagihan ditandai dibayar. Transaksi dibuat.",
         action: {
           label: "Urungkan",
-          onClick: () => undo.mutate(transaction.id),
+          onClick: () => undo.mutate({ transactionId: transaction.id, billId }),
         },
       });
     },
@@ -72,7 +83,16 @@ type LinkedTransaction = TransactionDto & {
  * fails when the month is no longer the next one to pay, e.g. paid again
  * meanwhile or an older month was unpaid since; the toast says which month.
  */
-export function useRestoreBillPayment() {
+export function useRestoreBillPayment({
+  onRefetched,
+}: {
+  /**
+   * After it settled and the lists have loaded again (not the totals,
+   * budgets and bills), with the new payment (undefined when it failed), as
+   * for useCreateTransaction.
+   */
+  onRefetched?: (saved: TransactionDto | undefined) => void;
+} = {}) {
   const queryClient = useQueryClient();
   const toast = useToast();
 
@@ -89,8 +109,13 @@ export function useRestoreBillPayment() {
     onSuccess() {
       toast.show({ message: "Transaksi dikembalikan" });
     },
-    onSettled() {
-      return refetchAfterChange(queryClient);
+    async onSettled(saved) {
+      const done = refetchAfterChange(queryClient);
+      if (onRefetched) {
+        await listsRefetched(queryClient);
+        onRefetched(saved);
+      }
+      await done;
     },
   });
 
