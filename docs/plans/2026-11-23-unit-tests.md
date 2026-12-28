@@ -1,6 +1,6 @@
 # Plan 23 Nov 2026 (dikerjakan mulai 21 Des): unit/component test, celah coverage, dua temuan C3
 
-Status 27 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. U5b (test bersama, tanpa perubahan kode) selesai 27 Des. U5c (`SignInOptionsFromUrl`) selesai 27 Des. U5d-1 (logika transaksi) dan U5d-2 (hook transaksi; satu putusan "test" pindah ke "bukan perilaku") selesai 27 Des. U5e (komponen transaksi), U5f (tagihan), U5g (budget), U5h (kategori), dan U5i (dashboard) selesai 27 Des. **U5 selesai 27 Des:** pengukuran ulang tidak menyisakan celah berputusan "test". U6 (batas coverage di CI) selesai 27 Des; coverage di mesin CI sendiri baru terbukti di PR. U7: dokumen dan cek akhir selesai 28 Des; Lighthouse lokal exit 1 karena beban mesin, bukan kode (A/B di U7). Tersisa push (menunggu konfirmasi user) dan job `ci` di PR.
+**Status 28 Des: SELESAI.** PR #40 di-squash merge ke `develop` (`2ec140a`); ringkasannya di "Penutup". Riwayat: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. U5b (test bersama, tanpa perubahan kode) selesai 27 Des. U5c (`SignInOptionsFromUrl`) selesai 27 Des. U5d-1 (logika transaksi) dan U5d-2 (hook transaksi; satu putusan "test" pindah ke "bukan perilaku") selesai 27 Des. U5e (komponen transaksi), U5f (tagihan), U5g (budget), U5h (kategori), dan U5i (dashboard) selesai 27 Des. **U5 selesai 27 Des:** pengukuran ulang tidak menyisakan celah berputusan "test". U6 (batas coverage di CI) selesai 27 Des; coverage di mesin CI terbukti di PR #40. U7: dokumen dan cek akhir selesai 28 Des; Lighthouse lokal exit 1 karena beban mesin, bukan kode (A/B di U7). Push, PR #40, dan `ci` hijau 28 Des.
 
 Format: klaim di Context memakai tabel dengan kolom bukti; hanya langkah berikutnya (dan langkah investigasi) ditulis detail; langkah lain dirinci setelah langkah sebelumnya selesai, lalu di-review bersama laporannya.
 
@@ -1291,8 +1291,8 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | G2 | exit 1, 66 s; 122 suite dan 1.327 test lulus. Keempat batas global gagal (S 85,08, B 81,9, F 87,27, L 85,36). Batas per file ikut menangkap satu cabang yang hilang di `lib/date.ts` (61,53) dan `periods.ts` (76,59), sama dengan hitungan di tabel batas |
 
   - lint, prettier, dan typecheck exit 0.
-  - **Tersisa untuk PR (U7):** coverage di mesin CI, seperti tertulis di atas.
-- [ ] **U7. Dokumen, cek akhir, push** (rincian dan Cek plan 28 Des). Satu commit: `docs: describe the test coverage limits`. Selesai bila: dokumen di tabel bawah diperbarui; typecheck, eslint, prettier, full jest 2×, `test:coverage` 1×, build env dummy CI, dan `npm run lighthouse` semuanya exit 0; self-review `git diff origin/develop...HEAD` selesai; push setelah konfirmasi user; dan CI di PR hijau dengan coverage.
+  - **Coverage di mesin CI (tersisa untuk PR):** terjawab di PR #40, lihat "Hasil CI" di U7.
+- [x] **U7. Dokumen, cek akhir, push** (selesai 28 Des). Satu commit: `docs: describe the test coverage limits`. Selesai bila: dokumen di tabel bawah diperbarui; typecheck, eslint, prettier, full jest 2×, `test:coverage` 1×, build env dummy CI, dan `npm run lighthouse` semuanya exit 0; self-review `git diff origin/develop...HEAD` selesai; push setelah konfirmasi user; dan CI di PR hijau dengan coverage.
 
   **Keputusan user (28 Des, "lanjut kerjakan U7"):** rincian, Cek plan, dan eksekusi dalam satu giliran (pola U5). Push tidak termasuk; ditanyakan sesudah semua cek hijau.
 
@@ -1345,7 +1345,15 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
   | Build env dummy CI (`u7-build.log`) | exit 0, 39 s |
   | `npm run lighthouse` | **exit 1 dua kali**, hanya TBT `/login`; bukan dari kode (A/B di atas) |
 
-  Tersisa: push setelah konfirmasi user, PR ke `develop`, dan job `ci` hijau dengan coverage (angka sama dengan lokal, lama langkah Test dicatat).
+  **Hasil CI (28 Des, API publik GitHub):** push setelah konfirmasi user; PR #40 dibuka dan di-merge oleh user.
+
+  | Run | Commit | Hasil | Test | Lighthouse | Job |
+  |---|---|---|---|---|---|
+  | PR #40 (`52209067757`) | `24cb817` | hijau, percobaan pertama | 68 s | lulus, 79 s | 223 s |
+  | push ke `develop` (`52209782091`) | `2ec140a` | hijau, percobaan pertama | 80 s | lulus, 80 s | 237 s |
+
+  - Batas coverage terpenuhi di Linux: langkah Test menjalankan `test:coverage`, yang exit 1 di bawah batas (G1, G2). Test grafik tidak timeout, jadi `CHART_LOAD_TIMEOUT` tetap 20 s. Lama langkah Test masih dalam rentang sebelum coverage (62–87 s).
+  - **Belum dicek:** angka coverage persisnya di log CI (log butuh login; API menjawab 403). Jadi "sama dengan lokal" belum terbukti; yang terbukti hanya "di atas batas".
 
   **Cek plan 28 Des, HEAD `8b5586e`:**
 
@@ -1366,6 +1374,29 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
 - typegen, tsc, eslint, prettier exit 0; build env dummy CI sukses; `npm run lighthouse` exit 0.
 - Browser: fokus akhir ketiga alur Urungkan (a), (b), (c) dan pembandingnya tidak di `body`, di 390/1024/1440 × terang/gelap (pengecualian sementara: lihat "Selesai bila" U2); setelah Keluar, DOM tanpa nama atau email akun; axe 0 di halaman yang disentuh.
 - CI: job `ci` di PR menjalankan test dengan coverage dan lolos; log menunjukkan angka coverage.
+
+**Hasil verifikasi (28 Des):**
+
+| Butir | Putusan |
+|---|---|
+| Test baru merah di bawah mutasinya | OK: hasil mutasi di U2, U3, U3b, dan U5a–U5i |
+| Full jest 2×, 0 `console.error` | OK (U7) |
+| Pemeriksaan statis dan build | OK (U7) |
+| `npm run lighthouse` exit 0 | **tidak di laptop** (exit 1 dua kali; A/B menunjukkan bukan dari kode), **OK di CI** dua kali |
+| Browser: fokus setelah Urungkan | OK: U2a 6/6, U2c 48/48, U5a 6/6 |
+| Browser: DOM setelah Keluar | OK: 6/6 (U3-1) |
+| axe di halaman yang disentuh | OK: 0 pelanggaran (U2a, U2b, U2c, U3-1, U3b, U5a) |
+| CI menjalankan test dengan coverage | OK; angka di log belum dilihat |
+
+## Penutup (28 Des)
+
+**Hasil:** 1.350 → 1.458 test. Coverage dengan pola lama: statements 90,63% → 91,96%, branches 89,55% → 93,63% (U4 → U5). Tidak ada celah berputusan "test" yang tersisa. CI gagal bila coverage turun. Bug yang diperbaiki: fokus hilang setelah Urungkan dan setelah cicilan lunas, nama dan email tertinggal di DOM setelah Keluar, dan tombol masuk/keluar tanpa pesan saat jaringan putus.
+
+**Diteruskan (tidak dikerjakan di sini):**
+- **Task 24 Nov (Cypress):** celah berputusan "e2e": 272 statements di 33 file (halaman, Server Component async, pengaturan login), termasuk alur `/login?next=` (`query-client.ts:21-24`).
+- **Menunggu keputusan user (dari U2b):** di ponsel, hapus transaksi setelah mencari kembali ke daftar tanpa `q` (`edit-transaction-screen.tsx:62`), jadi pencariannya hilang dan fokus jatuh ke `body`.
+- **Penyebab belum diketahui:** test grafik sesekali habis waktu 20 s di run pertama di laptop. Bukan coverage dan bukan cache Jest; tidak pernah terjadi di CI.
+- **Pemeliharaan CI:** `actions/cache@v4` dan `actions/upload-artifact@v4` menargetkan Node 20 yang usang (peringatan di run PR #40); versinya dinaikkan di PR terpisah.
 
 ## Catatan perbaikan
 - **21 Des, review plan (sebelum U0):** versi pertama plan ini (cadangan: scratchpad sesi 21 Des, `2026-11-23-unit-tests.orig.md`) punya kesalahan berikut. Penyebab bersamanya: plan ditulis dari ringkasan (laporan coverage, nama file, jawaban keputusan) tanpa membuka file yang diklaim, dan rancangan ditulis sebelum buktinya ada.
