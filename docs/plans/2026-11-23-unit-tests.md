@@ -1,6 +1,6 @@
 # Plan 23 Nov 2026 (dikerjakan mulai 21 Des): unit/component test, celah coverage, dua temuan C3
 
-Status 27 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. U5b (test bersama, tanpa perubahan kode) selesai 27 Des. U5c (`SignInOptionsFromUrl`) selesai 27 Des. U5d-1 (logika transaksi) dan U5d-2 (hook transaksi; satu putusan "test" pindah ke "bukan perilaku") selesai 27 Des. U5e (komponen transaksi), U5f (tagihan), U5g (budget), U5h (kategori), dan U5i (dashboard) selesai 27 Des. **U5 selesai 27 Des:** pengukuran ulang tidak menyisakan celah berputusan "test". U6 (batas coverage di CI) selesai 27 Des; coverage di mesin CI sendiri baru terbukti di PR. Berikutnya U7; rinciannya belum ditulis.
+Status 27 Des: plan ditulis ulang dalam format baru setelah review (lihat Catatan perbaikan). U0 selesai: timeout grafik bukan karena coverage. U1 selesai: penyebab fokus jatuh ke `body` terbukti, dan rancangan dipilih user. U2 selesai: U2a (tagihan), U2b (transaksi), dan U2c (celah 1–2 frame; U2c-0 investigasi, U2c-1 test dan kode, U2c-2 cek browser 48/48 lulus) di commit `fix(transactions): move the focus once the lists are back`. Branch `test/unit-test-gaps` belum di-push. U3 (Keluar = muat ulang penuh) selesai 26 Des. U3b (tombol masuk saat jaringan putus) selesai 26 Des. U4 (daftar celah) selesai 26 Des: setiap celah berputusan, dan satu bug fokus ditemukan. U5a (perbaikan bug itu) selesai 26 Des, cek browser 6/6 lulus. U5b (test bersama, tanpa perubahan kode) selesai 27 Des. U5c (`SignInOptionsFromUrl`) selesai 27 Des. U5d-1 (logika transaksi) dan U5d-2 (hook transaksi; satu putusan "test" pindah ke "bukan perilaku") selesai 27 Des. U5e (komponen transaksi), U5f (tagihan), U5g (budget), U5h (kategori), dan U5i (dashboard) selesai 27 Des. **U5 selesai 27 Des:** pengukuran ulang tidak menyisakan celah berputusan "test". U6 (batas coverage di CI) selesai 27 Des; coverage di mesin CI sendiri baru terbukti di PR. U7: dokumen dan cek akhir selesai 28 Des; Lighthouse lokal exit 1 karena beban mesin, bukan kode (A/B di U7). Tersisa push (menunggu konfirmasi user) dan job `ci` di PR.
 
 Format: klaim di Context memakai tabel dengan kolom bukti; hanya langkah berikutnya (dan langkah investigasi) ditulis detail; langkah lain dirinci setelah langkah sebelumnya selesai, lalu di-review bersama laporannya.
 
@@ -1292,7 +1292,74 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
 
   - lint, prettier, dan typecheck exit 0.
   - **Tersisa untuk PR (U7):** coverage di mesin CI, seperti tertulis di atas.
-- [ ] **U7. Dokumen, cek akhir, push.** Selesai bila: AGENTS.md (perintah coverage, batas, kapan menaikkan atau menurunkannya, dan bahwa `test:coverage` untuk sebagian test selalu gagal di batas), README (jumlah test, coverage), dan CONTRIBUTING.md (`:109` daftar langkah CI, `:118` perintah lokal) diperbarui; typegen, tsc, eslint, prettier, full jest 2×, `test:coverage` 1×, build env dummy CI, dan `npm run lighthouse` semuanya exit 0; self-review `git diff develop...HEAD`; push setelah konfirmasi. Detail: setelah U6.
+- [ ] **U7. Dokumen, cek akhir, push** (rincian dan Cek plan 28 Des). Satu commit: `docs: describe the test coverage limits`. Selesai bila: dokumen di tabel bawah diperbarui; typecheck, eslint, prettier, full jest 2×, `test:coverage` 1×, build env dummy CI, dan `npm run lighthouse` semuanya exit 0; self-review `git diff origin/develop...HEAD` selesai; push setelah konfirmasi user; dan CI di PR hijau dengan coverage.
+
+  **Keputusan user (28 Des, "lanjut kerjakan U7"):** rincian, Cek plan, dan eksekusi dalam satu giliran (pola U5). Push tidak termasuk; ditanyakan sesudah semua cek hijau.
+
+  | Dokumen | Perubahan | Alasan |
+  |---|---|---|
+  | `AGENTS.md`, baris CI | test di CI berjalan dengan coverage | `ci.yml:50` berubah di U6 |
+  | `AGENTS.md`, perintah test | baris baru `npm run test:coverage`: batas, file inti, kapan dinaikkan atau diturunkan, dan bahwa sebagian test selalu gagal di batas | U6, G1 kontrol |
+  | `AGENTS.md`, waktu Recharts | "over 5 s in a full run right after a build" → 1–2 s, dan kadang 20 s di run pertama di laptop; ulang sekali | temuan U0 (baris 102) dan Cek plan U6 |
+  | `AGENTS.md`, Transactions UI dan Bills | fokus setelah Urungkan: `restored`/`restoreSettled`/`listsRefetched`, dan `unpaid`/`markUnpaid` | ditambahkan di U2, belum pernah masuk AGENTS (`grep`) |
+  | `README.md` | bagian baru "Tests": 1.458 test di 131 file, coverage, batas, yang belum tercakup; baris `test:coverage` di tabel Scripts; satu butir di Accessibility untuk fokus setelah Urungkan; satu kalimat tentang Keluar | U2, U3, U6 |
+  | `README.md`, "1,350 tests" | **tidak diubah** | itu isi rilis v0.3 (`git show v0.3.0:README.md` berisi angka yang sama), seperti 60 di v0.1 dan 498 di v0.2. Rencana awal "jumlah test diperbarui" akan membuat catatan rilis salah |
+  | `CONTRIBUTING.md:109` dan `:118` | `npm run test:coverage -- --ci`, dan `npm run test:coverage` di rantai perintah lokal; satu kalimat tentang batas | daftar itu mengikuti `ci.yml` |
+
+  **Urutan cek** (satu pekerjaan berat dalam satu waktu; test sebelum build, karena U3-1 gagal tepat setelah build):
+  1. typecheck, eslint `--max-warnings=0`, dan prettier bersamaan.
+  2. `npm test -- --ci` dua kali, lalu `npm run test:coverage -- --ci` sekali. Lulus bila ketiganya exit 0 dengan 131 suite, 1.458 test, dan 0 `console.error`, dan ringkasan coverage sama dengan U6 (4.159/4.476, 1.899/2.025, 1.057/1.101, 3.725/3.993). Hanya timeout test grafik → run itu diulang sekali dengan log baru, dan dicatat. Kegagalan lain, atau coverage yang berbeda → berhenti, cari penyebabnya.
+  3. Build dengan ketiga env dummy dari `ci.yml`, lalu `npm run lighthouse` dengan env yang sama, tanpa pekerjaan lain. Lulus bila exit 0. Batas performa gagal → beban CPU dicatat dan diulang sekali; gagal lagi → berhenti dan lapor.
+  4. Browser tidak diulang: kode app tidak berubah sejak cek browser terakhir di U5a (`git diff 17b2abc HEAD` di luar test dan dokumen hanya memuat `ci.yml`, `jest.config.mjs`, `package.json`, `test/url-navigation.ts`).
+
+  **Lighthouse gagal dua kali (28 Des), jadi diukur A/B.** Run 1 (`u7-lh.log`, CPU 37%, tepat setelah build): `/login` TBT 272 · 357 · 244; `/` 239 · 162 · 112. Run 2 (`u7-lh2.log`, CPU 25–32%): `/login` 187 · 216 · 229; `/` 161 · 206 · 150. Yang gagal hanya TBT `/login` (batas 200 ms). Saat itu satu tab Chrome user memakai sekitar 1,6 inti CPU. Beban mesin sebagai penyebab baru dugaan; preseden: plan v0.3, A1 dan B2.
+
+  **Aturan A/B (ditulis sebelum mengukur):** build `origin/develop` (`df53bb1`) dan build `8b5586e`, keduanya dibuat di satu worktree di scratchpad dengan env dummy CI dan tanpa `.env.local`, diukur bergantian (branch, develop, develop, branch) dengan `npm run lighthouse`: 6 run per halaman per build. Per halaman, median TBT branch ≤ median develop + 30 ms (syarat A1) di kedua halaman → selisih bukan dari kode; kegagalan lokal dicatat sebagai beban mesin, dan gerbangnya job `ci` di PR. Lebih dari itu di salah satu halaman → berhenti, cari penyebabnya sebelum push. Exit tiap putaran dicatat.
+
+  **Hasil A/B pertama (`ab-results.txt`): tidak lolos di `/`.**
+
+  | Putaran | Build | exit | `/` TBT (ms) | `/login` TBT (ms) |
+  |---|---|---|---|---|
+  | 1 | branch | 1 | 207, 216, 271 | 193, 224, 200 |
+  | 2 | develop | 1 | 248, 155, 150 | 223, 236, 139 |
+  | 3 | develop | 0 | 154, 114, 165 | 193, 151, 238 |
+  | 4 | branch | 1 | 388, 210, 322 | 206, 144, 162 |
+
+  Median: `/` branch **243,5**, develop **154,5** (+89) → melewati syarat +30. `/login` branch **196,5**, develop **208** → lolos.
+
+  **Mencari penyebabnya.** (1) JavaScript halaman (`ab-js.mjs`): kedua build memuat 12 skrip; total `/` 792.358 byte di develop dan 792.528 di branch (+170 byte, +59 byte gzip), `/login` +192 byte; HTML sama panjang. Bedanya hanya modul yang pindah antar-chunk. (2) Dua dari tiga run `/` di putaran 4 terjadi saat mesin melambat: `benchmarkIndex` 1.120 dan 1.176, sedangkan run lain 1.431–1.604. (3) Kelemahan cara ukur: tiga run per blok, jadi gangguan sesaat mengenai satu build saja. Belum cukup untuk menyimpulkan, karena putaran 1 tidak punya tanda itu.
+
+  **Aturan ukuran penentu (ditulis sebelum mengukur):** kedua build disajikan bersamaan (dua port), hanya `/`, dan Lighthouse dijalankan satu per satu berselang-seling (develop, branch, branch, develop, dan seterusnya), 12 run per build, tanpa membuang run apa pun dan tanpa digabung dengan data di atas. Median branch ≤ median develop + 30 ms → bukan dari kode; gerbangnya job `ci` di PR. Lebih dari itu → branch memang memperlambat: cari commit-nya, tanpa push.
+
+  **Hasil ukuran penentu (`ab2-out/`): lolos.** 24 run, semuanya dipakai. Median TBT `/`: develop **179,3**, branch **160,6** (−18,6). Rentang develop 126–265, branch 123–226; `benchmarkIndex` 1.368–1.543. Selisih +89 di A/B pertama tidak terulang, jadi bukan dari kode; penyebabnya cara ukur per blok di mesin yang bebannya berubah-ubah. `npm run lighthouse` di laptop **tetap exit 1** dua kali dan tidak diulang sampai hijau: develop pun gagal di putaran 2. Gerbangnya job `ci` di PR.
+
+  **Self-review (28 Des, sebelum eksekusi):** seluruh perubahan non-test dibaca baris demi baris; tidak ada temuan. Pencarian `.only`, `.skip`, `any`, `@ts-`, `eslint-disable`, `console.`, `debugger`, `TODO`, dan assertion yang tidak dipanggil di test: kosong. Tidak ada rahasia, file `.env`, atau folder `coverage/` di diff; `git diff --check` bersih.
+
+  **Hasil cek akhir (28 Des):**
+
+  | Cek | Hasil |
+  |---|---|
+  | typecheck, eslint, prettier | exit 0 |
+  | Full jest 2× (`u7-jest-1.log`, `u7-jest-2.log`) | exit 0, 131 suite, 1.458 test, 0 `console.error`; 84 s dan 62 s; tanpa timeout |
+  | `test:coverage` (`u7-cov.log`) | exit 0, 68 s; ringkasan sama persis dengan U6 |
+  | Build env dummy CI (`u7-build.log`) | exit 0, 39 s |
+  | `npm run lighthouse` | **exit 1 dua kali**, hanya TBT `/login`; bukan dari kode (A/B di atas) |
+
+  Tersisa: push setelah konfirmasi user, PR ke `develop`, dan job `ci` hijau dengan coverage (angka sama dengan lokal, lama langkah Test dicatat).
+
+  **Cek plan 28 Des, HEAD `8b5586e`:**
+
+  | # | Butir | Putusan |
+  |---|---|---|
+  | 1 | Status = kenyataan | OK: tree bersih, 23 commit di depan `origin/develop` dan 0 di belakang (sesudah `git fetch`); tidak ada sesi Kleingeld lain, port 3000/3100 kosong, 0 proses node |
+  | 2 | Klaim dicek ulang | OK: baris `CONTRIBUTING.md` dan README dibuka; "39 component test files run jest-axe" masih benar (39 di HEAD dan di develop) |
+  | 3 | Sampai yang dilihat pengguna | OK: kalimat README tentang fokus dan Keluar mengikuti hasil cek browser U2, U3, dan U5a |
+  | 4 | Konsisten | diperbaiki: angka test v0.3 tidak disentuh (lihat tabel) |
+  | 5 | Test berlabel | tidak berlaku: tidak ada test baru |
+  | 6 | Aturan keputusan | OK: tertulis per langkah di atas |
+  | 7 | Mandiri | OK: angka coverage pembanding tertulis; env dummy ada di `ci.yml` |
+  | 8 | Ukuran | OK: satu commit dokumen, tanpa kode |
+  | 9 | Teks segar | diperbaiki: AGENTS.md ketinggalan perilaku U2 dan waktu Recharts yang sudah terbantah |
 
 ## Verifikasi
 - Setiap test baru: merah di bawah mutasinya, lalu hijau; full jest 2× hijau, 0 `console.error`.
@@ -1382,3 +1449,5 @@ Berhenti dan lapor setelah setiap langkah; lanjut setelah "lanjut".
 - **27 Des, pengukuran ulang U5, aturan yang basi:** aturanku menulis bahwa putusan hanya berubah di satu tempat (`optimistic.ts`). Kenyataannya nomor baris di `bills.tsx` dan `use-focus-after-payment.ts` sudah bergeser sejak U5a, padahal kodenya bisa kucek sebelum mengukur. Akibatnya hasil pertama skrip menunjukkan enam celah tanpa putusan dan satu celah "test" semu. Kodenya dibandingkan dengan versi U4 (`git show 35279ba`), lalu hanya nomor barisnya yang diperbaiki; coverage tidak perlu diulang karena datanya sama.
 - **27 Des, rincian U6, data yang terlewat:** draf rincian memakai "dua titik data" dari U0 untuk run pertama yang lambat, padahal plan ini sudah mencatat tiga kegagalan 20 s lagi (U2b, U2c-1, U3-1), semuanya tanpa coverage dan ditandai "bahan U6". Dengan aturan draf itu, hasil ukur yang cepat akan menutup masalahnya tanpa penjelasan. Ketahuan saat mencari semua sebutan U6 sesudah menulis; seharusnya pencarian itu dilakukan sebelum merancang. Tabel fakta, aturan, dan baris di Context diperbaiki.
 - **27 Des, Cek plan U6:** rincian merancang dua full run untuk menguji dugaan "cache Jest dingin", padahal data untuk menjawabnya sudah ada: JSON run U0, U4, dan U5, dan waktu pembuatan file di folder cache Jest. Dugaan itu gugur, dan U6-0 dilebur ke langkah ukur di U6. Penyebabnya: U0 menandai dugaan itu "bahan U6", dan aku meneruskannya sebagai rencana mengukur tanpa mencari dulu bukti yang sudah ada.
+- **28 Des, U7, file `.env.local` terbuka:** saat memeriksa keadaan awal, perintahku membaca `.env.local` untuk menghitung jumlah barisnya. Tidak ada nama atau nilai yang tampil, tetapi AGENTS.md melarang membaca file `.env*`, dan angkanya tidak dibutuhkan. Tidak diulang.
+- **28 Des, U7, A/B Lighthouse per blok:** A/B pertama memakai cara lama (satu putaran = tiga run berturut-turut per build) dan memberi selisih semu +89 ms di `/`. Cara yang benar di laptop ini: kedua build disajikan bersamaan, dan run berselang-seling satu per satu.

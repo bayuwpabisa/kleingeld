@@ -106,7 +106,7 @@ Setiap PR ke `develop` atau `main`, dan setiap push ke kedua branch itu, menjala
 1. `npm ci`
 2. `npm run lint -- --max-warnings=0`
 3. `npm run typecheck`
-4. `npm test -- --ci`
+4. `npm run test:coverage -- --ci`: semua test dengan coverage; gagal juga bila coverage turun di bawah batas di [jest.config.mjs](jest.config.mjs) (satu batas global, dan satu batas per file untuk logika inti). Pakai perintah ini hanya untuk seluruh test; untuk sebagian test, pakai `npm test -- <file>`
 5. `npm run format:check`
 6. `npm run build`
 7. `npm run lighthouse`: Lighthouse mobile untuk `/` dan `/login` pada build itu, median 3 run, dibandingkan dengan budget di [lighthouserc.cjs](lighthouserc.cjs) (Performance ≥ 90, LCP, TBT, CLS, dan skor kategori lain)
@@ -115,7 +115,7 @@ Setiap PR ke `develop` atau `main`, dan setiap push ke kedua branch itu, menjala
 Kalau satu langkah gagal, buka tab **Checks** di PR untuk melihat langkah mana yang gagal beserta log-nya. Kalau langkah Lighthouse yang gagal, unduh artifact `lighthouse-reports` dari halaman run itu dan buka laporan HTML-nya. Untuk menjalankan pengecekan yang sama di lokal sebelum push:
 
 ```
-npm run lint && npm run typecheck && npm test && npm run format:check && npm run build && npm run lighthouse
+npm run lint && npm run typecheck && npm run test:coverage && npm run format:check && npm run build && npm run lighthouse
 ```
 
 `npm run lighthouse` menyalakan `next start` sendiri di port 3100, jadi port itu harus kosong. Halaman yang perlu login (`/dashboard`, `/transactions`, `/budgets`, `/bills`) tidak diukur di CI karena CI tidak punya database. Ukur di lokal dengan `npm run lighthouse:app` sesudah build. Perintah itu masuk sebagai akun demo, jadi **data demo di database ikut direset**. Hasil dan batas yang diketahui ada di bagian Performance [README](README.md#performance).
