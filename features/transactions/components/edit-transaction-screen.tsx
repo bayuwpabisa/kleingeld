@@ -16,6 +16,7 @@ import { useResetOnHide } from "@/lib/use-reset-on-hide";
 import { useDeleteTransaction } from "../api/use-delete-transaction";
 import { useTransaction } from "../api/use-transaction";
 import { useUpdateTransaction } from "../api/use-update-transaction";
+import { useListHref } from "../use-list-href";
 import { DeleteTransactionDialog } from "./delete-transaction-dialog";
 import {
   TransactionFormLoader,
@@ -25,12 +26,15 @@ import {
 /**
  * /transactions/[id]/edit, the edit form as a full page (phones, from a row
  * of the list). "Hapus transaksi" asks first in a bottom sheet. Both saving
- * and deleting go back to the list at once (optimistic).
- * The page wraps this in Suspense: useParams waits for the request there.
+ * and deleting go back to the list at once (optimistic), with the search it
+ * was opened from.
+ * The page wraps this in Suspense: useParams and useSearchParams wait for the
+ * request there.
  */
 export function EditTransactionScreen() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const listHref = useListHref();
   const transaction = useTransaction(id);
   const update = useUpdateTransaction();
   const remove = useDeleteTransaction();
@@ -47,7 +51,7 @@ export function EditTransactionScreen() {
           transaction={transaction.data}
           onSubmit={(values) => {
             update.mutate({ id, values });
-            router.push("/transactions");
+            router.push(listHref);
           }}
           onDelete={() => setConfirmDelete(true)}
         />
@@ -60,7 +64,7 @@ export function EditTransactionScreen() {
             // (use-focus-after-transaction-delete.ts).
             dispatch(deleteConfirmed(deleteId));
             remove.mutate(deleteId);
-            router.push("/transactions");
+            router.push(listHref);
           }}
         />
       </>
@@ -75,7 +79,7 @@ export function EditTransactionScreen() {
         message="Transaksi tidak ditemukan. Mungkin sudah dihapus."
         action={
           <Link
-            href="/transactions"
+            href={listHref}
             className={buttonClasses({ variant: "secondary" })}
           >
             Kembali ke transaksi

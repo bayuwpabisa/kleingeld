@@ -4,9 +4,13 @@ import type { MouseEvent } from "react";
 import { CategoryIcon } from "@/components/ui/category-icon";
 import { Money } from "@/components/ui/money";
 import { dateGroupLabel, shortDate, todayInJakarta } from "@/lib/date";
-import type { TransactionDto } from "@/schemas/transaction";
+import type {
+  TransactionDto,
+  TransactionListQuery,
+} from "@/schemas/transaction";
 
 import { groupByDate } from "../group-by-date";
+import { editHref } from "../list-query-url";
 import { transactionTitle } from "./transaction-title";
 
 const ROW = "flex items-center gap-3 py-3";
@@ -24,9 +28,12 @@ const LIST = "divide-y divide-border";
 export function TransactionGroups({
   transactions,
   grouping,
+  query,
 }: {
   transactions: TransactionDto[];
   grouping: "day" | "none";
+  /** The list's query; the edit page goes back to it. */
+  query: TransactionListQuery;
 }) {
   const today = todayInJakarta();
 
@@ -37,6 +44,7 @@ export function TransactionGroups({
           <TransactionRow
             key={transaction.id}
             transaction={transaction}
+            query={query}
             detail={`${shortDate(transaction.date, today)} · ${transaction.category.name}`}
           />
         ))}
@@ -58,6 +66,7 @@ export function TransactionGroups({
                 <TransactionRow
                   key={transaction.id}
                   transaction={transaction}
+                  query={query}
                   detail={transaction.category.name}
                 />
               ))}
@@ -77,10 +86,13 @@ export function TransactionGroups({
 export function TransactionRow({
   transaction,
   detail,
+  query,
   onClick,
 }: {
   transaction: TransactionDto;
   detail: string;
+  /** The query of the list this row is in; none outside /transactions. */
+  query?: TransactionListQuery;
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const title = transactionTitle(transaction);
@@ -106,7 +118,7 @@ export function TransactionRow({
         <div className={ROW}>{content}</div>
       ) : (
         <Link
-          href={`/transactions/${transaction.id}/edit`}
+          href={editHref(transaction.id, query)}
           onClick={onClick}
           // Takes the focus when a row next to it is deleted.
           data-focus-id={transaction.id}

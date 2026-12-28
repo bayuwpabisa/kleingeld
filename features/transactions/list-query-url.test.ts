@@ -5,7 +5,9 @@ import type { TransactionListQuery } from "@/schemas/transaction";
 
 import {
   DEFAULT_LIST_QUERY,
+  editHref,
   hasActiveFilters,
+  listHref,
   parseListQuery,
   toSearchParams,
 } from "./list-query-url";
@@ -122,5 +124,29 @@ describe("hasActiveFilters", () => {
     { to: "2026-11-30" },
   ])("is true for %p", (filter) => {
     expect(hasActiveFilters({ ...DEFAULT_LIST_QUERY, ...filter })).toBe(true);
+  });
+});
+
+describe("listHref and editHref", () => {
+  const query: TransactionListQuery = {
+    ...DEFAULT_LIST_QUERY,
+    q: "kopi susu",
+    type: "expense",
+    sort: "amount",
+  };
+
+  it("carry the list's query", () => {
+    expect(listHref(query)).toBe(
+      "/transactions?q=kopi+susu&type=expense&sort=amount",
+    );
+    expect(editHref("abc", query)).toBe(
+      "/transactions/abc/edit?q=kopi+susu&type=expense&sort=amount",
+    );
+  });
+
+  it("are plain paths for the default list", () => {
+    expect(listHref(DEFAULT_LIST_QUERY)).toBe("/transactions");
+    expect(editHref("abc", DEFAULT_LIST_QUERY)).toBe("/transactions/abc/edit");
+    expect(editHref("abc")).toBe("/transactions/abc/edit");
   });
 });

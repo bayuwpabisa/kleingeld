@@ -192,6 +192,7 @@ function PhoneList({ controls, emptyMessage }: ListProps) {
       <TransactionGroups
         transactions={rows}
         grouping={query.sort === "date" ? "day" : "none"}
+        query={query}
       />
       <div className="mt-4 flex flex-col items-center gap-3">
         <p className="text-sm text-fg-muted">

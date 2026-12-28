@@ -80,6 +80,27 @@ export function toSearchParams(
   );
 }
 
+function withQuery(path: string, query: TransactionListQuery): string {
+  const search = toSearchParams(query).toString();
+  return search ? `${path}?${search}` : path;
+}
+
+/** The transactions page showing this list. */
+export function listHref(query: TransactionListQuery): string {
+  return withQuery("/transactions", query);
+}
+
+/**
+ * The edit page of a transaction. Opened from the list, it carries the list's
+ * query, so that leaving it shows the same list again (use-list-href.ts).
+ */
+export function editHref(
+  id: string,
+  query: TransactionListQuery = DEFAULT_LIST_QUERY,
+): string {
+  return withQuery(`/transactions/${id}/edit`, query);
+}
+
 /** The filters of a list query, for the summary and for matching rows. */
 export function filtersOf(query: TransactionFilters): TransactionFilters {
   return {
