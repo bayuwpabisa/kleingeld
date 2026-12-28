@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Activity } from "react";
 
 import { ApiError, apiFetch } from "@/lib/api/client";
@@ -17,8 +17,7 @@ import { TransactionList } from "./transaction-list";
 jest.mock("next/navigation", () => ({
   useRouter: jest.fn(),
   useParams: jest.fn(),
-  // The list (last test) reads its query from the URL: none here.
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: jest.fn(),
   usePathname: () => "/transactions",
 }));
 jest.mock("@/lib/api/client", () => ({
@@ -51,11 +50,21 @@ const existing: TransactionDto = {
   updatedAt: "2026-11-01T05:00:00.000Z",
 };
 
+/** The search in the page's URL: the list's, brought along by its row. */
+function openedFrom(search: string) {
+  jest
+    .mocked(useSearchParams)
+    .mockReturnValue(
+      new URLSearchParams(search) as ReturnType<typeof useSearchParams>,
+    );
+}
+
 beforeEach(() => {
   jest.mocked(useRouter).mockReturnValue({
     push,
   } as unknown as ReturnType<typeof useRouter>);
   jest.mocked(useParams).mockReturnValue({ id: existing.id });
+  openedFrom("");
   fetchApi.mockImplementation(async (path, init) => {
     if (path === "/api/categories") return categories;
     if (init?.method === "POST") return { ...existing, id: "new" };
@@ -260,6 +269,53 @@ describe("EditTransactionScreen", () => {
     expect(
       screen.getByRole("link", { name: "Kembali ke transaksi" }),
     ).toHaveAttribute("href", "/transactions");
+  });
+
+  describe("opened from a searched list", () => {
+    beforeEach(() => openedFrom("q=siang&type=expense"));
+
+    it("goes back to that search after saving", async () => {
+      renderWithProviders(<EditTransactionScreen />);
+
+      const amount = await screen.findByRole("textbox", { name: "Nominal" });
+      await waitFor(() => expect(amount).toHaveValue("35.000"));
+      await userEvent.click(
+        screen.getByRole("button", { name: "Simpan perubahan" }),
+      );
+
+      expect(push.mock.calls).toStrictEqual([
+        ["/transactions?q=siang&type=expense"],
+      ]);
+    });
+
+    it("goes back to that search after deleting", async () => {
+      renderWithProviders(<EditTransactionScreen />);
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Hapus transaksi" }),
+      );
+      const sheet = await screen.findByRole("dialog", {
+        name: "Hapus transaksi ini?",
+      });
+      await userEvent.click(
+        within(sheet).getByRole("button", { name: "Hapus" }),
+      );
+
+      expect(push.mock.calls).toStrictEqual([
+        ["/transactions?q=siang&type=expense"],
+      ]);
+    });
+
+    it("links back to that search when the transaction does not exist", async () => {
+      // Only the list's own parameters go back with the user.
+      openedFrom("q=siang&type=rusak&utm_source=x");
+      jest.mocked(useParams).mockReturnValue({ id: "tidak-ada" });
+      renderWithProviders(<EditTransactionScreen />);
+
+      expect(
+        await screen.findByRole("link", { name: "Kembali ke transaksi" }),
+      ).toHaveAttribute("href", "/transactions?q=siang");
+    });
   });
 
   // Not a 404: the transaction may well be there, so it can be tried again.

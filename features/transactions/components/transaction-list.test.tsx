@@ -607,6 +607,23 @@ describe("TransactionList on phones", () => {
     );
   });
 
+  // The edit page goes back to the list its URL names. By amount, the list is
+  // drawn without days, from the same rows.
+  it.each([
+    ["by day", "?q=siang&type=expense"],
+    ["by amount", "?q=siang&type=expense&sort=amount"],
+  ])("takes the search along to the edit page, %s", async (_, search) => {
+    respond();
+    setup(`/transactions${search}`);
+
+    expect(
+      await screen.findByRole("link", { name: /Makan siang/ }),
+    ).toHaveAttribute(
+      "href",
+      `/transactions/${page.data[0]?.id}/edit${search}`,
+    );
+  });
+
   it("loads more rows until all are shown", async () => {
     const user = userEvent.setup();
     const second: TransactionPage = {
