@@ -299,7 +299,7 @@ Every response carries these headers, set in [lib/security-headers.ts](lib/secur
 | `npm run dev` | Start the dev server |
 | `npm run build` | Production build |
 | `npm run lint` | ESLint |
-| `npm run typecheck` | Generate route types, then `tsc --noEmit` |
+| `npm run typecheck` | Generate route types, then `tsc --noEmit` for the app and for `cypress/` |
 | `npm test` | Jest (`npm run test:watch` for watch mode); database tests run on PGlite, so no database is needed |
 | `npm run test:coverage` | All tests with coverage; fails below the limits in `jest.config.mjs` (also runs in CI) |
 | `npm run format` / `npm run format:check` | Prettier |

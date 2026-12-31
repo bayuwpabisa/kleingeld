@@ -92,7 +92,7 @@ Jangan melewati hook dengan `--no-verify`. Kalau hook gagal, perbaiki penyebabny
 Perintah manual:
 
 - `npm run lint` — ESLint seluruh proyek
-- `npm run typecheck` — `next typegen && tsc --noEmit`; `next typegen` membuat tipe route dulu supaya route ikut dicek (tidak ada di hook karena lambat; dicek CI)
+- `npm run typecheck` — `next typegen && tsc --noEmit && tsc --noEmit -p cypress`; `next typegen` membuat tipe route dulu supaya route ikut dicek (tidak ada di hook karena lambat; dicek CI)
 - `npm run format` / `npm run format:check` — Prettier seluruh proyek. Markdown dan `docs/` sengaja tidak diformat.
 
 ## Struktur folder
