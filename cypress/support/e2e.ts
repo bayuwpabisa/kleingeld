@@ -1,4 +1,7 @@
 // Loaded before every spec.
+import "cypress-axe";
+
+import { THEME_STORAGE_KEY } from "../../lib/theme";
 
 /**
  * Cypress puts "<head> <script>…" into every page. React counts the space as a
@@ -30,6 +33,8 @@ beforeEach(() => {
   cy.on("window:before:load", (win) => {
     removeInjectedSpace(win.document);
     recordConsoleErrors(win);
+    // Always the light theme, whatever this computer prefers.
+    win.localStorage.setItem(THEME_STORAGE_KEY, "light");
   });
 });
 
