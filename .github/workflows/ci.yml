@@ -20,6 +20,8 @@ jobs:
     env:
       HUSKY: 0
       NEXT_TELEMETRY_DISABLED: 1
+      # Only the e2e job runs Cypress, so its app is not downloaded here.
+      CYPRESS_INSTALL_BINARY: 0
     steps:
       - uses: actions/checkout@v5
 
@@ -61,7 +63,7 @@ jobs:
           BETTER_AUTH_SECRET: ci-placeholder-secret-not-used-anywhere-0000
           BETTER_AUTH_URL: http://localhost:3000
 
-      # Lighthouse on the public pages (/ and /login; CI has no database for
+      # Lighthouse on the public pages (/ and /login; this job has no database for
       # the signed-in ones): median of 3 mobile runs against the budgets in
       # lighthouserc.cjs. scripts/lighthouse.ts runs `next start` on this
       # build. /login checks the session on each request (lib/session loads
@@ -85,5 +87,75 @@ jobs:
           # The folder starts with a dot, and hidden files are left out
           # unless asked for.
           include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The Cypress tests on the production build, with an empty Postgres of their
+  # own: the demo sign-in creates its user and data, so nothing is seeded.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: e2e
+          POSTGRES_PASSWORD: e2e
+          POSTGRES_DB: e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U e2e -d e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # The database lives only as long as this job, so none of this is secret.
+    env:
+      HUSKY: 0
+      NEXT_TELEMETRY_DISABLED: 1
+      DATABASE_URL: postgres://e2e:e2e@localhost:5432/e2e
+      DATABASE_URL_UNPOOLED: postgres://e2e:e2e@localhost:5432/e2e
+      BETTER_AUTH_SECRET: e2e-only-secret-for-a-throwaway-database-0000
+      BETTER_AUTH_URL: http://localhost:3200
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Cache Next.js build
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.next/cache
+          key: ${{ runner.os }}-nextjs-e2e-${{ hashFiles('package-lock.json') }}-${{ hashFiles('**/*.js', '**/*.jsx', '**/*.ts', '**/*.tsx', '**/*.css') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-e2e-${{ hashFiles('package-lock.json') }}-
+
+      - name: Cache the Cypress app
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/Cypress
+          key: ${{ runner.os }}-cypress-${{ hashFiles('package-lock.json') }}
+
+      - name: Install
+        run: npm ci
+
+      - name: Migrate
+        run: npm run db:migrate
+
+      - name: Build
+        run: npm run build
+
+      - name: End-to-end tests
+        run: npm run e2e
+
+      - name: Upload screenshots of failed tests
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: cypress-screenshots
+          path: cypress/screenshots
           if-no-files-found: ignore
           retention-days: 14
