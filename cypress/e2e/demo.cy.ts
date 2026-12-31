@@ -8,7 +8,7 @@ describe("demo account", () => {
     cy.contains("h1:visible", "Dashboard");
     cy.contains("section:visible", "Ringkasan bulan ini")
       .invoke("prop", "innerText")
-      .should("match", /Broken on purpose/)
+      .should("match", /Saldo\s+Rp\s*\d/)
       .and("match", /Pemasukan\s+Rp\s*\d/)
       .and("match", /Pengeluaran\s+Rp\s*\d/);
   });
