@@ -16,6 +16,7 @@
     "test:coverage": "npm test -- --coverage",
     "lighthouse": "tsx scripts/lighthouse.ts",
     "lighthouse:app": "tsx scripts/lighthouse.ts --app",
+    "e2e": "tsx scripts/e2e.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky",
