@@ -36,9 +36,11 @@ describe("demo account", () => {
     // The server resets the demo data before it signs in.
     cy.location("pathname", { timeout: 30_000 }).should("eq", "/dashboard");
     cy.contains("h1:visible", "Dashboard");
+    // The demo's salary comes on the 25th, so until then the balance is often
+    // below zero ("−Rp…").
     cy.contains("section:visible", "Ringkasan bulan ini")
       .invoke("prop", "innerText")
-      .should("match", /Saldo\s+Rp\s*\d/)
+      .should("match", /Saldo\s+−?Rp\s*\d/)
       .and("match", /Pemasukan\s+Rp\s*\d/)
       .and("match", /Pengeluaran\s+Rp\s*\d/);
     for (const chart of [
