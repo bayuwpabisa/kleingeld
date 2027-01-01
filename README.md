@@ -17,7 +17,15 @@ Dates of released versions are when they shipped; the others are targets, update
 | v0.1 | 8 Nov 2026 | Tooling, CI, accessible UI kit, responsive app shell, dark mode, static landing page | ✅ Released |
 | v0.2 | 21 Nov 2026 | Postgres schema and demo data, sign-in (demo account; Google and GitHub ready), transactions API, list, form and table with URL filters | ✅ Released |
 | v0.3 | 20 Dec 2026 | Dashboard with charts, budgets per category, recurring bills and installments, category management, performance and accessibility audit | ✅ Released |
-| v1.0 | 10 Jan 2027 | Unit and end-to-end tests for the main flows, Docker, Google and GitHub sign-in on the live site, full documentation | Planned |
+| v1.0 | 10 Jan 2027 | Unit and end-to-end tests for the main flows, Docker, Google and GitHub sign-in on the live site, full documentation | In progress |
+
+What v1.0 contains so far:
+
+- [x] Jest tests for the gaps the coverage report showed, and a pull request that lowers the coverage below its limits fails in CI (see [Tests](#tests))
+- [x] End-to-end tests with Cypress for the main flows, run in CI on the production build with an empty Postgres (see [End-to-end tests](#end-to-end-tests))
+- [ ] Docker
+- [ ] Google and GitHub sign-in on the live site
+- [ ] Full documentation
 
 What v0.3 contains:
 
@@ -58,9 +66,9 @@ What v0.1 contains:
 
 ## Tech stack
 
-**In use:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Lucide icons, Neon Postgres + Drizzle ORM, Better Auth, Zod, React Hook Form, TanStack Query, Redux Toolkit, Recharts, Jest + React Testing Library + jest-axe, PGlite (Postgres in tests), Lighthouse CI, GitHub Actions, Vercel.
+**In use:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Lucide icons, Neon Postgres + Drizzle ORM, Better Auth, Zod, React Hook Form, TanStack Query, Redux Toolkit, Recharts, Jest + React Testing Library + jest-axe, PGlite (Postgres in tests), Cypress + cypress-axe, Lighthouse CI, GitHub Actions, Vercel.
 
-**Coming in later releases:** Cypress + cypress-axe, Docker.
+**Coming in later releases:** Docker.
 
 ## Getting started
 
@@ -72,6 +80,8 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000). The landing page runs without any setup; the signed-in pages need the database and auth below.
+
+`npm ci` also downloads the Cypress app, which only the end-to-end tests use. Set the environment variable `CYPRESS_INSTALL_BINARY=0` before it to skip that.
 
 ### Database
 
@@ -196,16 +206,40 @@ The dashboard, the Budget page, the Bills page and the category list in Settings
 
 ## Tests
 
-1,458 tests in 131 files run with Jest, React Testing Library and jest-axe. Component tests work through what a user sees and does (roles, labels, keyboard, focus), and any `console.error` fails the test that caused it. Database code runs on PGlite, a real Postgres in memory, with the same migrations as the live database.
+1,474 tests in 133 files run with Jest, React Testing Library and jest-axe. Component tests work through what a user sees and does (roles, labels, keyboard, focus), and any `console.error` fails the test that caused it. Database code runs on PGlite, a real Postgres in memory, with the same migrations as the live database.
 
 CI runs them with coverage and fails when it drops below the limits in [jest.config.mjs](jest.config.mjs). The six files with the rules for money, dates, budgets and bills each have their own limit, so a lost test there cannot hide behind the total:
 
-| Limit (and measured on 28 Dec 2026) | Statements | Branches | Functions | Lines |
+| Limit (and measured on 1 Jan 2027) | Statements | Branches | Functions | Lines |
 |---|---|---|---|---|
 | Six core rule files, each | 100% | 69–100% | 100% | 100% |
-| All other app code together | 92% (92.5%) | 94% (94.3%) | 95% (95.8%) | 92% (92.9%) |
+| All other app code together | 92% (92.5%) | 94% (94.3%) | 95% (95.9%) | 92% (93.0%) |
 
-The branches the core files miss are fallbacks that only satisfy TypeScript's index checks. Of the statements no test reaches, about five in six are in pages, async Server Components and the sign-in set-up, which these tests do not load; the end-to-end tests planned for v1.0 will cover those flows.
+The branches the core files miss are fallbacks that only satisfy TypeScript's index checks. Of the statements no test reaches, about five in six are in pages, async Server Components and the sign-in set-up, which these tests do not load; the end-to-end tests below go through the main flows there.
+
+### End-to-end tests
+
+Cypress runs the main flows in Chrome against the production build, with a real server and a real Postgres. Five specs in [cypress/e2e/](cypress/e2e/):
+
+| Spec | What it checks |
+|---|---|
+| `demo` | The demo account opens from the landing page, every page in the navigation loads, and axe finds no violations |
+| `transactions` | Adding, deleting and restoring a transaction changes the dashboard's totals and latest transactions each time |
+| `session` | Signing in returns to the page asked for, signing out leaves the user's email nowhere in the page, and a lost session leads to the sign-in page |
+| `phone-search` | On a phone, a search is kept after going back from a transaction, saving it or deleting it |
+| `category-race` | Five equal requests at the same moment add a category once, and delete it once |
+
+Any `console.error` in the browser fails the test, and nothing is retried, so a test that fails now and then is not hidden. Each spec was also seen to fail with app code it guards broken on purpose.
+
+```bash
+npm run build
+npm run e2e   # needs the database and auth set up, and resets the demo data
+```
+
+On every pull request, CI runs them in a job of their own on an empty Postgres. Two limits:
+
+- Cypress removes the Content Security Policy from the pages it opens, so these tests do not check it. Lighthouse does, for the public pages in CI.
+- `category-race` depends on requests that overlap. It was seen to catch a missing guard against Neon; in CI the database is on the same machine and answers much faster, so there it may miss one.
 
 ## Performance
 
@@ -219,7 +253,7 @@ npm run lighthouse:app   # the signed-in pages: needs the database, resets the d
 
 [scripts/lighthouse.ts](scripts/lighthouse.ts) starts `next start` on port 3100 (and refuses to run when something already answers there, so it never measures an old build), signs in as the demo user for the signed-in pages, runs three passes per page and checks the median. It fails when a page ended on another URL, for example `/login` because the session was missing, so a redirect can never pass as a good score. Reports are written to `.lighthouseci/`.
 
-On every pull request, CI runs the public pages against the same budgets and uploads the reports as the `lighthouse-reports` artifact. The signed-in pages need a database and the demo account, so they are measured locally.
+On every pull request, CI runs the public pages against the same budgets and uploads the reports as the `lighthouse-reports` artifact. The signed-in pages need a database and the demo account, which the Lighthouse job does not have, so they are measured locally.
 
 ### Results
 
@@ -255,7 +289,7 @@ The measurements, the rules and the rejected changes are in [the performance pla
 
 The target is WCAG 2.2 AA. Checked in December 2026 on a production build:
 
-- **Automated.** 39 component test files run jest-axe. In the browser, axe-core ran on every page (landing, sign-in, dashboard, transactions, the add and edit pages, budgets, bills, settings, the 404 page) at 390, 1024 and 1440 px in light and dark, both signed in and signed out, and with each of the 11 dialogs open: 138 combinations, 0 violations. Text axe could not judge (amounts, chart axes) was measured by hand: at least 5.3:1 in light and 6.5:1 in dark. Category management came after the audit and got the same check: Settings with its category list and its three dialogs (add, edit, delete) at the same widths and schemes, 24 combinations, 0 violations; the one paragraph axe could not judge (in the delete dialog) measures 6.1:1 in light and 7.5:1 in dark.
+- **Automated.** 39 component test files run jest-axe. In the browser, axe-core ran on every page (landing, sign-in, dashboard, transactions, the add and edit pages, budgets, bills, settings, the 404 page) at 390, 1024 and 1440 px in light and dark, both signed in and signed out, and with each of the 11 dialogs open: 138 combinations, 0 violations. Text axe could not judge (amounts, chart axes) was measured by hand: at least 5.3:1 in light and 6.5:1 in dark. Category management came after the audit and got the same check: Settings with its category list and its three dialogs (add, edit, delete) at the same widths and schemes, 24 combinations, 0 violations; the one paragraph axe could not judge (in the delete dialog) measures 6.1:1 in light and 7.5:1 in dark. On every pull request, Cypress runs axe again on the landing and sign-in pages and the five pages in the navigation, at 390 and 1440 px in light.
 - **Keyboard.** Walked with Tab through the dashboard, transactions, budgets and bills at 390 and 1440 px and settings at 390 px: the order follows the visual order, every stop has a visible ring, and none ends up under the bottom nav. The skip link jumps to the content, Esc closes each dialog and returns focus to the button that opened it, and chart bars are reached with the arrow keys.
 - **Reflow and preferences.** No horizontal scrolling at 320 px or at 200% zoom; animations stop with `prefers-reduced-motion`; with forced colours (Windows high contrast) meters, buttons, selected options, dialogs and toasts keep a visible outline (checked by emulation in Chrome).
 
@@ -302,6 +336,7 @@ Every response carries these headers, set in [lib/security-headers.ts](lib/secur
 | `npm run typecheck` | Generate route types, then `tsc --noEmit` for the app and for `cypress/` |
 | `npm test` | Jest (`npm run test:watch` for watch mode); database tests run on PGlite, so no database is needed |
 | `npm run test:coverage` | All tests with coverage; fails below the limits in `jest.config.mjs` (also runs in CI) |
+| `npm run e2e` | Cypress end-to-end tests in Chrome (after `npm run build`; needs the database and resets the demo data; also runs in CI) |
 | `npm run format` / `npm run format:check` | Prettier |
 | `npm run lighthouse` | Lighthouse on `/` and `/login` against the budgets (after `npm run build`; also runs in CI) |
 | `npm run lighthouse:app` | Lighthouse on the signed-in pages (after `npm run build`; needs the database and resets the demo data) |
@@ -320,7 +355,9 @@ lib/            helpers, auth config, api/ (JSON responses and the browser clien
                 query-client.ts, money.ts, date.ts
 schemas/        Zod schemas shared by the API and the forms
 test/           test helpers (renderWithProviders)
-scripts/        the Lighthouse runner (npm run lighthouse); budgets in lighthouserc.cjs
+cypress/        end-to-end tests: e2e/ (the specs), support/ (sign-in, axe, console errors)
+scripts/        the Lighthouse and end-to-end runners, which start the production server
+                themselves; Lighthouse budgets in lighthouserc.cjs
 proxy.ts        redirects signed-out visitors to /login
 db/             Drizzle schema, migrations, demo seed, testing/ (PGlite for tests)
 docs/           scope, plans, wireframes, design tokens, learning notes

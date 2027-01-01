@@ -112,14 +112,25 @@ Setiap PR ke `develop` atau `main`, dan setiap push ke kedua branch itu, menjala
 7. `npm run lighthouse`: Lighthouse mobile untuk `/` dan `/login` pada build itu, median 3 run, dibandingkan dengan budget di [lighthouserc.cjs](lighthouserc.cjs) (Performance ≥ 90, LCP, TBT, CLS, dan skor kategori lain)
 8. Laporan Lighthouse (`.lighthouseci/`) diunggah sebagai artifact `lighthouse-reports` (disimpan 14 hari), juga saat budget gagal, supaya alasannya bisa dilihat
 
-Kalau satu langkah gagal, buka tab **Checks** di PR untuk melihat langkah mana yang gagal beserta log-nya. Kalau langkah Lighthouse yang gagal, unduh artifact `lighthouse-reports` dari halaman run itu dan buka laporan HTML-nya. Untuk menjalankan pengecekan yang sama di lokal sebelum push:
+Job `e2e` berjalan di sampingnya, dengan Postgres kosong sendiri: `npm ci`, `npm run db:migrate`, `npm run build`, lalu `npm run e2e` (test Cypress di Chrome pada build production).
+
+Kalau satu langkah gagal, buka tab **Checks** di PR untuk melihat langkah mana yang gagal beserta log-nya. Kalau langkah Lighthouse yang gagal, unduh artifact `lighthouse-reports` dari halaman run itu dan buka laporan HTML-nya. Kalau test di job `e2e` yang gagal, screenshot-nya ada di artifact `cypress-screenshots` (disimpan 14 hari). Untuk menjalankan pengecekan job `ci` di lokal sebelum push:
 
 ```
 npm run lint && npm run typecheck && npm run test:coverage && npm run format:check && npm run build && npm run lighthouse
 ```
 
-`npm run lighthouse` menyalakan `next start` sendiri di port 3100, jadi port itu harus kosong. Halaman yang perlu login (`/dashboard`, `/transactions`, `/budgets`, `/bills`) tidak diukur di CI karena CI tidak punya database. Ukur di lokal dengan `npm run lighthouse:app` sesudah build. Perintah itu masuk sebagai akun demo, jadi **data demo di database ikut direset**. Hasil dan batas yang diketahui ada di bagian Performance [README](README.md#performance).
+`npm run lighthouse` menyalakan `next start` sendiri di port 3100, jadi port itu harus kosong. Halaman yang perlu login (`/dashboard`, `/transactions`, `/budgets`, `/bills`) tidak diukur di CI karena job `ci` tidak punya database. Ukur di lokal dengan `npm run lighthouse:app` sesudah build. Perintah itu masuk sebagai akun demo, jadi **data demo di database ikut direset**. Hasil dan batas yang diketahui ada di bagian Performance [README](README.md#performance).
+
+Test e2e dijalankan terpisah, sesudah build:
+
+```
+npm run e2e
+npm run e2e -- --spec cypress/e2e/demo.cy.ts   # satu file saja
+```
+
+Perintah itu menyalakan `next start` sendiri di port 3200, jadi port itu harus kosong. Yang dibutuhkan: Chrome, dan `.env.local` dengan database dan auth (lihat [README](README.md#getting-started)). Test masuk sebagai akun demo, jadi **data demo di database ikut direset**. Apa saja yang diuji ada di bagian End-to-end tests [README](README.md#end-to-end-tests).
 
 Vercel terhubung lewat integrasi GitHub. Setiap push ke branch selain `main` mendapat preview deploy, dan bot Vercel menulis link preview di PR. `main` adalah production.
 
-PR baru bisa di-merge setelah check `ci` hijau. Aturan ini dipaksa GitHub lewat ruleset `protect-main-develop` di `develop` dan `main`: `ci` adalah status check wajib, semua percakapan review harus selesai, dan hanya squash atau merge commit yang diizinkan.
+PR di-merge setelah check `ci` dan `e2e` hijau. Sebagian aturan ini dipaksa GitHub lewat ruleset `protect-main-develop` di `develop` dan `main`: `ci` adalah status check wajib, semua percakapan review harus selesai, dan hanya squash atau merge commit yang diizinkan. `e2e` belum dipaksa ruleset, jadi periksa sendiri bahwa check itu hijau sebelum merge.
