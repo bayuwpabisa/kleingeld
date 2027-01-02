@@ -13,6 +13,9 @@
 # testing
 /coverage
 /.lighthouseci/
+/cypress/screenshots/
+/cypress/videos/
+/cypress/downloads/
 
 # next.js
 /.next/

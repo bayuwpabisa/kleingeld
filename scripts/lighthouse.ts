@@ -10,71 +10,26 @@
  * Fails when a page ended somewhere else (e.g. /login), so a missing session
  * can never pass as a good score. Set CHROME_PATH when Chrome is not installed.
  */
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import {
   sessionCookieFrom,
   wrongFinalUrls,
   type AuditedUrl,
 } from "./lighthouse-checks";
+import { request, withNextServer } from "./next-server";
 
 const PORT = 3100; // the same port as lighthouserc.cjs
-const BASE_URL = `http://localhost:${PORT}`;
-const READY_TIMEOUT_MS = 120_000;
 const LHCI_DIR = path.join(process.cwd(), ".lighthouseci");
 const LHCI_CLI = path.join("node_modules", "@lhci", "cli", "src", "cli.js");
-const NEXT_CLI = path.join("node_modules", "next", "dist", "bin", "next");
 
 const appPages = process.argv.includes("--app");
 
-async function request(
-  url: string,
-  init?: RequestInit,
-): Promise<Response | null> {
-  try {
-    return await fetch(url, init);
-  } catch {
-    return null;
-  }
-}
-
-function startServer(): ChildProcess {
-  return spawn(process.execPath, [NEXT_CLI, "start", "-p", String(PORT)], {
-    // Better Auth's base URL must be this server: in a browser that already
-    // has cookies, sign-ins from another origin get 403 INVALID_ORIGIN.
-    env: { ...process.env, BETTER_AUTH_URL: BASE_URL },
-    stdio: ["ignore", "inherit", "inherit"],
-  });
-}
-
-async function waitUntilReady(server: ChildProcess): Promise<void> {
-  const deadline = Date.now() + READY_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    if (server.exitCode !== null) {
-      throw new Error(`next start exited with code ${server.exitCode}`);
-    }
-    const response = await request(`${BASE_URL}/`);
-    if (response?.ok) return;
-    await delay(500);
-  }
-  throw new Error(`next start did not answer within ${READY_TIMEOUT_MS} ms`);
-}
-
-function stopServer(server: ChildProcess): void {
-  if (server.pid === undefined || server.exitCode !== null) return;
-  if (process.platform === "win32") {
-    spawnSync("taskkill", ["/PID", String(server.pid), "/T", "/F"]);
-  } else {
-    server.kill("SIGTERM");
-  }
-}
-
-async function demoSessionCookie(): Promise<string> {
-  const response = await request(`${BASE_URL}/api/auth/sign-in/demo`, {
+async function demoSessionCookie(baseUrl: string): Promise<string> {
+  const response = await request(`${baseUrl}/api/auth/sign-in/demo`, {
     method: "POST",
-    headers: { Origin: BASE_URL, "Content-Type": "application/json" },
+    headers: { Origin: baseUrl, "Content-Type": "application/json" },
     body: "{}",
   });
   if (response === null) throw new Error("Demo sign-in: no answer");
@@ -89,7 +44,7 @@ async function demoSessionCookie(): Promise<string> {
   // A page request cannot prove the cookie works: the proxy only checks that
   // a cookie exists, and the prerendered shell answers 200 before the stream
   // redirects to /login. Better Auth's own session endpoint can.
-  const check = await request(`${BASE_URL}/api/auth/get-session`, {
+  const check = await request(`${baseUrl}/api/auth/get-session`, {
     headers: { Cookie: cookie },
   });
   const session: unknown = check?.ok ? await check.json() : null;
@@ -144,39 +99,26 @@ function auditedUrls(): AuditedUrl[] {
     });
 }
 
-async function main(): Promise<number> {
-  if ((await request(`${BASE_URL}/`)) !== null) {
+async function audit(baseUrl: string): Promise<number> {
+  const cookie = appPages ? await demoSessionCookie(baseUrl) : null;
+  const status = runLighthouse(cookie);
+
+  const audited = auditedUrls();
+  const wrong = wrongFinalUrls(audited);
+  if (audited.length === 0) {
+    console.error("Lighthouse saved no reports.");
+    return 1;
+  }
+  if (wrong.length > 0) {
     console.error(
-      `Port ${PORT} is already in use. Stop that server first, so the audit measures this build.`,
+      `These pages ended on another URL, so their scores are not theirs:\n${[...new Set(wrong)].join("\n")}`,
     );
     return 1;
   }
-
-  const server = startServer();
-  try {
-    await waitUntilReady(server);
-    const cookie = appPages ? await demoSessionCookie() : null;
-    const status = runLighthouse(cookie);
-
-    const audited = auditedUrls();
-    const wrong = wrongFinalUrls(audited);
-    if (audited.length === 0) {
-      console.error("Lighthouse saved no reports.");
-      return 1;
-    }
-    if (wrong.length > 0) {
-      console.error(
-        `These pages ended on another URL, so their scores are not theirs:\n${[...new Set(wrong)].join("\n")}`,
-      );
-      return 1;
-    }
-    return status;
-  } finally {
-    stopServer(server);
-  }
+  return status;
 }
 
-main().then(
+withNextServer(PORT, audit).then(
   (code) => {
     process.exitCode = code;
   },
